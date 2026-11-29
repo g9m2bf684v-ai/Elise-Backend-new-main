@@ -8,7 +8,7 @@
 # working when executed straight from raw.githubusercontent.com.
 set -euo pipefail
 
-REPO="${ELISE_REPO:-dz100001/elisenew}"
+REPO="${ELISE_REPO:-g9m2bf684v-ai/Elise-Backend-new-main}"
 args=()
 for arg in "$@"; do
     case "$arg" in

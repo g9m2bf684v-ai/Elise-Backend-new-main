@@ -15,7 +15,7 @@ NODE_ID="228"
 DOMAIN="node.example.com"
 EMAIL="you@example.com"
 
-curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh -o /tmp/elise-install.sh
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh -o /tmp/elise-install.sh
 
 case "${1:-http}" in
   http)

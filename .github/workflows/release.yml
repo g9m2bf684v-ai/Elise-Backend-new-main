@@ -3,12 +3,16 @@ name: Release Elise Multi-Arch
 # Builds static Linux binaries for amd64 and arm64, packages the installer
 # bundle and publishes a GitHub release.
 #
-# * push a tag `v1.0.1`  -> release on dz100001/elisenew
+# * push a tag `v1.0.1`  -> release on g9m2bf684v-ai/Elise-Backend-new-main
 # * run the workflow manually -> artifacts only (no release)
 on:
   push:
     tags:
       - 'v*'
+  # Publishing a release from the GitHub web UI creates the tag server-side,
+  # which does not emit a `push` event; this trigger makes that path build too.
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       version:
@@ -28,7 +32,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  REPO: dz100001/elisenew
+  REPO: g9m2bf684v-ai/Elise-Backend-new-main
   CARGO_TERM_COLOR: always
 
 jobs:

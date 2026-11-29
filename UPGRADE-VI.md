@@ -22,7 +22,7 @@ bash install.sh install --panel-url=https://panel.example.com --api-key=TOKEN \
 ## 1. Cài đặt nhanh
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh | bash -s -- install \
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh | bash -s -- install \
   --panel-url=https://panel.example.com \
   --api-key=YOUR_TOKEN \
   --node-id=224 \

@@ -70,7 +70,7 @@ range is bound with the node's TLS/obfs profile (capped at 64 extra ports).
 
 ### CI
 
-* `.github/workflows/release.yml` for `dz100001/elisenew`: lint + installer
+* `.github/workflows/release.yml` for `g9m2bf684v-ai/Elise-Backend-new-main`: lint + installer
   sandbox + tests, `cross build` for `x86_64-unknown-linux-musl` and
   `aarch64-unknown-linux-musl`, packaging with `scripts/package-release.sh`,
   `.sha256` + `SHA256SUMS`, and a GitHub release containing both tarballs and

@@ -2,7 +2,7 @@
 #
 # Elise-Backend one-line installer / manager
 #
-#   curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh | bash -s -- install \
+#   curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh | bash -s -- install \
 #     --panel-url=https://panel.example.com \
 #     --api-key=xxxxx \
 #     --node-id=224 \
@@ -26,7 +26,8 @@ set -euo pipefail
 # Constants
 # --------------------------------------------------------------------------- #
 SCRIPT_VERSION="2.0.0"
-ELISE_REPO="${ELISE_REPO:-dz100001/elisenew}"
+ELISE_REPO_DEFAULT="g9m2bf684v-ai/Elise-Backend-new-main"
+ELISE_REPO="${ELISE_REPO:-}"
 ELISE_DIR="/usr/local/elise"
 ELISE_BIN="${ELISE_DIR}/elise"
 BIN_LINK="/usr/local/bin/elise"
@@ -97,6 +98,25 @@ warn() { printf '%s[elise]%s %s\n' "$C_YELLOW" "$C_RESET" "$*" >&2; }
 err()  { printf '%s[elise]%s %s\n' "$C_RED" "$C_RESET" "$*" >&2; }
 die()  { err "$*"; exit 1; }
 
+# Resolve the release repository. Precedence:
+#   1. --repo=...            (parse_args)
+#   2. $ELISE_REPO           (environment)
+#   3. `origin` of the git checkout this script lives in (zip / clone)
+#   4. ELISE_REPO_DEFAULT
+resolve_default_repo() {
+    [[ -n "$ELISE_REPO" ]] && return 0
+    local self_dir url
+    self_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)
+    if [[ -n "$self_dir" && -d "${self_dir}/.git" ]] && command -v git >/dev/null 2>&1; then
+        url=$(git -C "$self_dir" remote get-url origin 2>/dev/null || true)
+        if [[ "$url" =~ github\.com[:/]+([^/]+)/([^/]+)$ ]]; then
+            url="${BASH_REMATCH[1]}/${BASH_REMATCH[2]%.git}"
+            ELISE_REPO="$url"
+        fi
+    fi
+    ELISE_REPO="${ELISE_REPO:-$ELISE_REPO_DEFAULT}"
+}
+
 usage() {
     cat <<'EOF'
 Elise-Backend installer / manager (non-interactive)
@@ -155,7 +175,7 @@ Other options:
   --download-url=URL     Install from an explicit tarball/binary URL
   --force                Overwrite the configuration instead of merging
   --no-start             Install files and services but do not start them
-  --repo=OWNER/NAME      GitHub repository (default: dz100001/elisenew)
+  --repo=OWNER/NAME      GitHub repository (default: g9m2bf684v-ai/Elise-Backend-new-main)
   -h, --help             Show this help
 
 Examples:
@@ -717,7 +737,7 @@ write_fallback_cli() { # write_fallback_cli <path>
 set -uo pipefail
 CORE=/usr/local/elise/elise
 CONF=/etc/elise/elise.conf
-REPO=${ELISE_REPO:-dz100001/elisenew}
+REPO=${ELISE_REPO:-g9m2bf684v-ai/Elise-Backend-new-main}
 
 manager() {
     if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then echo systemd
@@ -1440,6 +1460,7 @@ cmd_uninstall() {
 # Entry point
 # --------------------------------------------------------------------------- #
 main() {
+    resolve_default_repo
     parse_args "$@"
     case "$CMD" in
         help)      usage ;;

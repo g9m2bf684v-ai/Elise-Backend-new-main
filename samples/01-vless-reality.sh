@@ -13,7 +13,7 @@ NODE_ID="224"
 PANEL_TYPE="v2board"          # v2board (V2Board/V3Board) | gvboard | xboard
 NODE_TYPE="vless"
 
-curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh -o /tmp/elise-install.sh
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh -o /tmp/elise-install.sh
 bash /tmp/elise-install.sh install \
   --panel-url="$PANEL_URL" \
   --api-key="$API_KEY" \

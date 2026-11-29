@@ -13,7 +13,7 @@ NODE_ID="227"
 NODE_TYPE="shadowsocks"      # vless | vmess | trojan | shadowsocks | hysteria2 | anytls | tuic
 CERT_MODE="none"
 
-curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh -o /tmp/elise-install.sh
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh -o /tmp/elise-install.sh
 bash /tmp/elise-install.sh add \
   --node-id="$NODE_ID" \
   --node-type="$NODE_TYPE" \

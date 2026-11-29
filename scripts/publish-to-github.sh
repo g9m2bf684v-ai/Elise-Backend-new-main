@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Publish this checkout to GitHub (repo `dz100001/elisenew` by default).
+# Publish this checkout to GitHub (repo `g9m2bf684v-ai/Elise-Backend-new-main` by default).
 #
 # Two supported paths:
 #
@@ -16,7 +16,7 @@
 # `install.sh` downloads from.
 set -euo pipefail
 
-REPO="${ELISE_REPO:-dz100001/elisenew}"
+REPO="${ELISE_REPO:-g9m2bf684v-ai/Elise-Backend-new-main}"
 BRANCH="${BRANCH:-main}"
 VISIBILITY="public"
 CREATE=1
@@ -146,7 +146,7 @@ Option B - personal access token (no gh needed):
   GITHUB_TOKEN=ghp_xxx bash scripts/publish-to-github.sh
 
 Option C - push manually:
-  git remote add origin https://github.com/dz100001/elisenew.git
+  git remote add origin https://github.com/g9m2bf684v-ai/Elise-Backend-new-main.git
   git push -u origin main --tags
 EOF
     exit 1

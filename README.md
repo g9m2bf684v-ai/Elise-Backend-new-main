@@ -48,7 +48,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Grandova/Elise-Backend/main/
 **Gvboard**（含 native machine API）、VLESS-REALITY、Hysteria2/UDP、AnyTLS、Trojan、Shadowsocks 2022。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh | bash -s -- install \
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh | bash -s -- install \
   --panel-url=https://panel.example.com \
   --api-key=YOUR_TOKEN \
   --node-id=224 \

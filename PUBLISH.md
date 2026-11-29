@@ -1,10 +1,10 @@
-# Đưa mã nguồn lên GitHub (dz100001/elisenew)
+# Đưa mã nguồn lên GitHub (g9m2bf684v-ai/Elise-Backend-new-main)
 
 Repo đã được khởi tạo sẵn trong thư mục này (nhánh `main`, tag `v2.0.0`):
 
 ```
 chore(release): script publish lên GitHub + hướng dẫn
-ci+docs: workflow release dz100001/elisenew và tài liệu v2.0.0
+ci+docs: workflow release g9m2bf684v-ai/Elise-Backend-new-main và tài liệu v2.0.0
 feat(installer): cài 1 dòng lệnh, multi-node và 4 chế độ cert
 fix(panel): đồng bộ node API với V3Board & Gvboard
 chore: import Elise-Backend 1.0.0 upstream tree
@@ -44,9 +44,11 @@ Repo trong thư mục này **đã có `.git`** (5 commit + tag `v2.0.0`), nên c
 
 Desktop sẽ tạo `https://github.com/<tài-khoản-của-bạn>/elisenew` và push nhánh `main`.
 
-> Nếu tài khoản GitHub của bạn **không phải** `dz100001`: repo vẫn push bình thường,
-> nhưng lệnh cài mặc định trỏ `dz100001/elisenew`. Khi đó dùng
-> `--repo=<user>/elisenew` hoặc đặt `ELISE_REPO=<user>/elisenew`, ví dụ:
+> Repo đã publish là **`g9m2bf684v-ai/Elise-Backend-new-main`** — đúng bằng mặc
+> định trong `install.sh` (Desktop lấy tên theo thư mục). Muốn URL gọn hơn thì
+> đổi tên repo thành `elisenew` (Settings → Repository name), GitHub tự redirect,
+> khi đó thêm `--repo=g9m2bf684v-ai/elisenew`. Với tài khoản/tên khác, đổi bằng
+> `--repo=<user>/<name>` hoặc `ELISE_REPO=<user>/<name>`, ví dụ:
 > ```bash
 > curl -fsSL https://raw.githubusercontent.com/<user>/elisenew/main/install.sh -o /tmp/e.sh
 > bash /tmp/e.sh install ... --repo=<user>/elisenew
@@ -107,7 +109,7 @@ git push origin v2.0.1
 brew install gh          # macOS
 # hoặc: sudo apt install gh
 
-gh auth login            # đăng nhập dz100001
+gh auth login            # đăng nhập tài khoản của bạn
 cd /đường/dẫn/Elise-Backend-new-main
 bash scripts/publish-to-github.sh
 ```
@@ -132,7 +134,7 @@ Repo đã tồn tại: thêm `--no-create`.
 
 > Đã có sẵn repo (tạo tay trên web) thì chỉ cần:
 > ```bash
-> git remote add origin https://github.com/dz100001/elisenew.git
+> git remote add origin https://github.com/g9m2bf684v-ai/Elise-Backend-new-main.git
 > git push -u origin main --tags
 > ```
 
@@ -140,7 +142,7 @@ Repo đã tồn tại: thêm `--no-create`.
 
 ```bash
 cd /đường/dẫn/Elise-Backend-new-main
-git remote add origin https://github.com/dz100001/elisenew.git
+git remote add origin https://github.com/g9m2bf684v-ai/Elise-Backend-new-main.git
 git push -u origin main
 git push origin v2.0.0          # tag này kích hoạt build release
 ```
@@ -157,7 +159,7 @@ git push origin v2.0.0          # tag này kích hoạt build release
 2. Khi release xanh, lệnh cài 1 dòng hoạt động:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh | bash -s -- install \
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh | bash -s -- install \
   --panel-url=https://panel.example.com \
   --api-key=YOUR_TOKEN \
   --node-id=224 \

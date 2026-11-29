@@ -10,7 +10,7 @@
 ## 1. Cài 1 dòng lệnh (non-interactive)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh | bash -s -- install \
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh | bash -s -- install \
   --panel-url=https://panel.example.com \
   --api-key=YOUR_SERVER_TOKEN \
   --node-id=224 \
@@ -28,7 +28,7 @@ hoặc `OpenRC` → bật và khởi chạy ngay → cài CLI `elise`.
 **a) VLESS + REALITY (không cần cert trên VPS, tham số REALITY lấy từ panel)**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh | bash -s -- install \
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh | bash -s -- install \
   --panel-url=https://panel.example.com \
   --api-key=YOUR_TOKEN \
   --node-id=224 \
@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh |
 **b) Hysteria2 có cert file sẵn**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh | bash -s -- install \
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh | bash -s -- install \
   --panel-url=https://panel.example.com \
   --api-key=YOUR_TOKEN \
   --node-id=225 \
@@ -54,7 +54,7 @@ curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh |
 **c) Trojan có cert file (kèm nhiều node trong 1 lần cài)**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh | bash -s -- install \
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh | bash -s -- install \
   --panel-url=https://panel.example.com \
   --api-key=YOUR_TOKEN \
   --node-id=226 \
@@ -72,7 +72,7 @@ curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh |
 # tải lại script (hoặc dùng bản đã lưu), rồi:
 bash install.sh add --node-id=227 --node-type=shadowsocks --cert-mode=none
 # hoặc không cần tải file:
-curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh -o /tmp/elise-install.sh
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh -o /tmp/elise-install.sh
 bash /tmp/elise-install.sh add --node-id=227 --node-type=shadowsocks --cert-mode=none
 ```
 
@@ -82,7 +82,7 @@ bash /tmp/elise-install.sh add --node-id=227 --node-type=shadowsocks --cert-mode
 **e) Gvboard native (machine API, enroll bằng code 1 lần)**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh | bash -s -- install \
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh | bash -s -- install \
   --panel-url=https://gv.example.com \
   --panel-type=gvboard \
   --machine-code=0123456789abcdef0123456789abcdef \
@@ -332,7 +332,7 @@ bash install.sh install ... --local-binary=./dist/elise-linux-amd64
 > `rust-lld` của Rust toolchain (đặt `CARGO_TARGET_<TRIPLE>_LINKER=<rust-lld>`,
 > `CC_<triple>=.../cc-<arch>`, `AR_<triple>=ar`). Đây chính là cách tạo binary trong `dist/`.
 
-CI: `.github/workflows/release.yml` (repo `dz100001/elisenew`) chạy check → installer sandbox →
+CI: `.github/workflows/release.yml` (repo `g9m2bf684v-ai/Elise-Backend-new-main`) chạy check → installer sandbox →
 `cargo test` → `cross build` 2 arch → `package-release.sh` → release asset
 `elise-linux-{amd64,arm64}.tar.gz`, `.sha256`, `SHA256SUMS`, `install.sh`.
 
