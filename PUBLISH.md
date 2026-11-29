@@ -1,18 +1,102 @@
 # Đưa mã nguồn lên GitHub (dz100001/elisenew)
 
-Repo đã được khởi tạo sẵn trong thư mục này với:
+Repo đã được khởi tạo sẵn trong thư mục này (nhánh `main`, tag `v2.0.0`):
 
 ```
-main: 4 commit
-  ci+docs: workflow release dz100001/elisenew và tài liệu v2.0.0
-  feat(installer): cài 1 dòng lệnh, multi-node và 4 chế độ cert
-  fix(panel): đồng bộ node API với V3Board & Gvboard
-  chore: import Elise-Backend 1.0.0 upstream tree
-tag: v2.0.0
+chore(release): script publish lên GitHub + hướng dẫn
+ci+docs: workflow release dz100001/elisenew và tài liệu v2.0.0
+feat(installer): cài 1 dòng lệnh, multi-node và 4 chế độ cert
+fix(panel): đồng bộ node API với V3Board & Gvboard
+chore: import Elise-Backend 1.0.0 upstream tree
 ```
 
 `.gitignore` đã loại `dist/` (binary do CI tạo), `docs/` (bản audit nội bộ của
 panel), `*.pem`, `*.key`, `*.dat`, `target/`.
+
+---
+
+## Cách 0 — GitHub Desktop trên macOS (tiện nhất, không cần token)
+
+Repo trong thư mục này **đã có `.git`** (5 commit + tag `v2.0.0`), nên chỉ cần
+"Add Local Repository" rồi "Publish repository".
+
+### 0.1 Thêm repo vào GitHub Desktop
+
+1. Mở **GitHub Desktop**.
+2. Menu **File → Add Local Repository…** (⌘O).
+3. Chọn thư mục:
+   `/Users/Zhuanz/Documents/elise/work/elise/Elise-Backend-new-main`
+   → **Add Repository**.
+   (Nếu Desktop hỏi "This directory does not appear to be a Git repository" thì bạn
+   đang trỏ sai thư mục — phải là thư mục có file `Cargo.toml` và `install.sh`.)
+4. Repo xuất hiện ở cột trái với nhánh `main`, **"No local changes"** là đúng
+   (mọi thứ đã commit sẵn).
+
+### 0.2 Tạo repo trên GitHub và push (1 click)
+
+1. Menu **Repository → Publish repository…**
+2. Điền:
+   * **Name:** `elisenew`
+   * **Description:** `Elise-Backend 2.0.0 - node backend cho V2Board/V3Board/Gvboard`
+   * **Keep this code private:** ❌ **bỏ tick** (repo public thì `install.sh` 1 dòng
+     lệnh và tải release mới chạy được)
+3. Bấm **Publish repository**.
+
+Desktop sẽ tạo `https://github.com/<tài-khoản-của-bạn>/elisenew` và push nhánh `main`.
+
+> Nếu tài khoản GitHub của bạn **không phải** `dz100001`: repo vẫn push bình thường,
+> nhưng lệnh cài mặc định trỏ `dz100001/elisenew`. Khi đó dùng
+> `--repo=<user>/elisenew` hoặc đặt `ELISE_REPO=<user>/elisenew`, ví dụ:
+> ```bash
+> curl -fsSL https://raw.githubusercontent.com/<user>/elisenew/main/install.sh -o /tmp/e.sh
+> bash /tmp/e.sh install ... --repo=<user>/elisenew
+> ```
+
+### 0.3 Push tag `v2.0.0` (Desktop không có nút tạo tag)
+
+Tag là thứ kích hoạt Actions build ra bản release để `install.sh` tải về.
+Chỉ cần 1 lệnh trong terminal của repo:
+
+**Repository → Open in Terminal** (hoặc ⌥⌘T), rồi:
+
+```bash
+git push origin v2.0.0
+```
+
+Lần push này dùng đúng tài khoản Desktop vừa đăng nhập nên **không hỏi token**.
+Nếu có hỏi mật khẩu: dùng PAT (xem Cách 2) hoặc `gh auth login`.
+
+Kiểm tra đã lên chưa:
+
+```bash
+git ls-remote --tags origin | grep v2.0.0
+```
+
+### 0.4 Theo dõi build
+
+1. Mở **Repository → View on GitHub** (⌘⇧G) → tab **Actions**.
+2. Workflow **Release Elise Multi-Arch** phải chạy cho tag `v2.0.0`
+   (nếu repo mới tạo mà Actions chưa bật: **Settings → Actions → General →
+   Allow all actions**, rồi push lại tag: `git push origin v2.0.0 --force`).
+3. Khi job **release** xanh → tab **Releases** có `v2.0.0` kèm
+   `elise-linux-amd64.tar.gz`, `elise-linux-arm64.tar.gz`, `.sha256`, `SHA256SUMS`,
+   `install.sh`.
+
+### 0.5 Vòng làm việc sau này với Desktop
+
+```
+sửa file → Desktop thấy "Changes" → viết Summary → Commit to main → Push origin
+→ bump version trong Cargo.toml + tag mới (1 lệnh dưới) → Actions build release
+```
+
+```bash
+# ví dụ phát hành 2.0.1
+git tag -a v2.0.1 -m "Elise-Backend 2.0.1"
+git push origin v2.0.1
+```
+
+> Nhớ: tag phải khớp `version` trong `Cargo.toml` (`v2.0.1` ⇔ `version = "2.0.1"`),
+> nếu lệch workflow sẽ fail ở bước "Verify tag matches Cargo version".
 
 ---
 
