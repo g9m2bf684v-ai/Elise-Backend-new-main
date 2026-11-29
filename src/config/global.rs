@@ -8,6 +8,12 @@ pub struct GlobalConfig {
     pub api_host: String,
     pub api_key: String,
     pub node_ids: Vec<u32>,
+    /// Force the protocol instead of trusting the panel response (`node_type`).
+    pub node_type: Option<String>,
+    /// Node API flavour: auto | classic | v2node.
+    pub node_mode: String,
+    /// Pull audit rules from the panel and report hits (`panel_audit_enable`).
+    pub panel_audit_enable: bool,
     pub node_sync_interval: u64,
     pub node_report_interval: u64,
     pub auto_tls: bool,
@@ -128,6 +134,9 @@ impl Default for GlobalConfig {
             api_host: String::new(),
             api_key: String::new(),
             node_ids: vec![1],
+            node_type: None,
+            node_mode: "auto".to_string(),
+            panel_audit_enable: true,
             node_sync_interval: 60,
             node_report_interval: 60,
             auto_tls: true,
@@ -278,9 +287,19 @@ impl GlobalConfig {
             }
         }
 
+        cfg.panel_type = normalize_panel_type(&cfg.panel_type);
         if !matches!(
             cfg.panel_type.as_str(),
-            "xboard" | "v2board" | "xiaov2board" | "xiaov2b" | "ppanel" | "sspanel" | "sspanel-uim"
+            "xboard"
+                | "v2board"
+                | "v3board"
+                | "gvboard"
+                | "youyiboard"
+                | "xiaov2board"
+                | "xiaov2b"
+                | "ppanel"
+                | "sspanel"
+                | "sspanel-uim"
         ) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::Unsupported,
@@ -351,7 +370,25 @@ impl GlobalConfig {
 
     pub fn apply_kv(&mut self, key: &str, val: &str) {
         match key {
-            "panel_type" | "type" => self.panel_type = val.to_lowercase(),
+            "panel_type" | "type" => self.panel_type = normalize_panel_type(val),
+            "node_type" | "protocol" | "force_node_type" => {
+                let t = val.trim().to_ascii_lowercase();
+                self.node_type = if t.is_empty() || t == "auto" {
+                    None
+                } else {
+                    Some(normalize_node_type(&t))
+                };
+            }
+            "node_mode" | "node_api_mode" => {
+                self.node_mode = match val.to_ascii_lowercase().as_str() {
+                    "classic" | "v1" | "uniproxy" | "per-protocol" => "classic".to_string(),
+                    "v2node" | "v2" | "singbox" | "sing-box" => "v2node".to_string(),
+                    _ => "auto".to_string(),
+                };
+            }
+            "panel_audit_enable" | "panel_audit" | "remote_audit" => {
+                self.panel_audit_enable = val.eq_ignore_ascii_case("true") || val == "1"
+            }
             "api_host" | "panel_url" | "webapi_url" => {
                 self.api_host = val.trim_end_matches('/').to_string()
             }
@@ -857,4 +894,57 @@ fn parse_port_ranges(val: &str) -> Vec<(u16, u16)> {
         }
     }
     ranges
+}
+
+/// Canonical panel type names. V3Board ships the same node API as V2Board, so
+/// `v3board` is accepted as an alias and kept as its own name for logging.
+pub fn normalize_panel_type(value: &str) -> String {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "v2board" | "v2" | "v3board" | "v3" => "v2board".to_string(),
+        "gvboard" | "gv" => "gvboard".to_string(),
+        "youyiboard" => "youyiboard".to_string(),
+        "xiaov2board" | "xiaov2b" => "xiaov2board".to_string(),
+        "sspanel" | "sspanel-uim" | "ssp" => "sspanel".to_string(),
+        "ppanel" => "ppanel".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// Canonical protocol names used across panels and the local core.
+pub fn normalize_node_type(value: &str) -> String {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "v2ray" => "vmess".to_string(),
+        "reality" | "vless-reality" | "vision" => "vless".to_string(),
+        "hy2" | "hysteria2" | "hysteria" => "hysteria2".to_string(),
+        "ss" | "ss2022" | "shadowsocks2022" => "shadowsocks".to_string(),
+        "naiveproxy" => "naive".to_string(),
+        "socks5" => "socks".to_string(),
+        other => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod panel_type_tests {
+    use super::*;
+
+    #[test]
+    fn v3board_and_gvboard_are_accepted_and_normalized() {
+        let mut cfg = GlobalConfig::parse("type=v3board\npanel_url=https://p.example.com\n");
+        assert_eq!(cfg.panel_type, "v2board");
+        cfg.apply_kv("type", "gvboard");
+        assert_eq!(cfg.panel_type, "gvboard");
+        cfg.apply_kv("node_type", "hysteria2");
+        assert_eq!(cfg.node_type.as_deref(), Some("hysteria2"));
+        cfg.apply_kv("node_type", "auto");
+        assert!(cfg.node_type.is_none());
+        cfg.apply_kv("node_mode", "classic");
+        assert_eq!(cfg.node_mode, "classic");
+    }
+
+    #[test]
+    fn node_type_override_survives_config_parsing() {
+        let cfg = GlobalConfig::parse("type=v2board\nnode_type=hy2\nnode_mode=v2node\n");
+        assert_eq!(cfg.node_type.as_deref(), Some("hysteria2"));
+        assert_eq!(cfg.node_mode, "v2node");
+    }
 }

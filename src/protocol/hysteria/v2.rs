@@ -244,25 +244,90 @@ impl Inbound for Hysteria2Inbound {
             (t, p, 512, 1200)
         };
 
-        let obfs = match (obfs_type.to_ascii_lowercase().as_str(), pw) {
-            ("gecko", Some(p)) if !p.is_empty() => {
-                HysteriaObfuscator::Gecko(GeckoObfs::new(p, min_pkt, max_pkt))
-            }
-            ("salamander", Some(p)) if !p.is_empty() => {
-                HysteriaObfuscator::Salamander(SalamanderObfs::new(p))
-            }
-            _ => HysteriaObfuscator::None,
-        };
+        let obfs_params = (obfs_type.to_string(), pw.map(str::to_owned), min_pkt, max_pkt);
+        let obfs = build_obfs(&obfs_params);
 
         let alpn = [b"h3".as_slice()];
         let tls_config = build_hysteria_tls_config(&node_info, "hysteria2.local", &alpn)?;
 
-        let endpoint = create_hysteria_endpoint(std_socket, tls_config, &alpn, obfs, true)?;
+        let endpoint =
+            create_hysteria_endpoint(std_socket, tls_config.clone(), &alpn, obfs, true)?;
         info!("Hysteria v2 inbound listening on QUIC {}", bind_addr);
 
         let users = self.users.clone();
         let cancel_token = CancellationToken::new();
         let mut connections = tokio::task::JoinSet::new();
+
+        // Port hopping: the panel can advertise a port range (e.g. "20000-20100")
+        // and clients pick a random port out of it on every session. Bind every
+        // port in the range with the same TLS/obfs profile.
+        let mut hop_tasks = tokio::task::JoinSet::new();
+        let hop_ports = hop_ports(&node_info, port);
+        if !hop_ports.is_empty() {
+            info!(
+                ports = hop_ports.len(),
+                first = hop_ports.first().copied().unwrap_or(0),
+                last = hop_ports.last().copied().unwrap_or(0),
+                "Hysteria v2 port hopping enabled"
+            );
+        }
+        for hop_port in hop_ports {
+            let hop_addr: SocketAddr = format!("{}:{}", bind_addr.ip(), hop_port)
+                .parse()
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+            let socket = match std::net::UdpSocket::bind(hop_addr) {
+                Ok(socket) => socket,
+                Err(e) => {
+                    tracing::warn!(port = hop_port, error = %e, "Port hopping bind failed; skipping port");
+                    continue;
+                }
+            };
+            socket.set_nonblocking(true)?;
+            let hop_endpoint = match create_hysteria_endpoint(
+                socket,
+                tls_config.clone(),
+                &alpn,
+                build_obfs(&obfs_params),
+                true,
+            ) {
+                Ok(endpoint) => endpoint,
+                Err(e) => {
+                    tracing::warn!(port = hop_port, error = %e, "Port hopping QUIC endpoint failed; skipping port");
+                    continue;
+                }
+            };
+            let hop_users = self.users.clone();
+            let hop_ctx = ctx.clone();
+            let hop_info = node_info.clone();
+            let hop_cancel = cancel_token.clone();
+            hop_tasks.spawn(async move {
+                let mut conns = tokio::task::JoinSet::new();
+                loop {
+                    tokio::select! {
+                        _ = hop_cancel.cancelled() => break,
+                        result = conns.join_next(), if !conns.is_empty() => {
+                            if let Some(Err(e)) = result {
+                                tracing::warn!(error = %e, "Hysteria2 port-hop connection task failed");
+                            }
+                        }
+                        incoming = hop_endpoint.accept() => {
+                            let Some(incoming) = incoming else { break };
+                            let users = hop_users.clone();
+                            let ctx = hop_ctx.clone();
+                            let node_info = hop_info.clone();
+                            let cancel = hop_cancel.clone();
+                            conns.spawn(async move {
+                                if let Err(e) = handle_hy2_connection(incoming, users, ctx, node_info, cancel).await {
+                                    debug!("Hysteria v2 connection finished: {:?}", e);
+                                }
+                            });
+                        }
+                    }
+                }
+                hop_endpoint.close(0u32.into(), b"server shutdown");
+                crate::protocol::common::inbound::drain_connections(&mut conns).await;
+            });
+        }
 
         ctx.mark_ready();
         loop {
@@ -295,8 +360,70 @@ impl Inbound for Hysteria2Inbound {
         cancel_token.cancel();
         endpoint.close(0u32.into(), b"server shutdown");
         crate::protocol::common::inbound::drain_connections(&mut connections).await;
+        crate::protocol::common::inbound::drain_connections(&mut hop_tasks).await;
         Ok(())
     }
+}
+
+type ObfsParams = (String, Option<String>, usize, usize);
+
+/// Build a fresh obfuscator. Each QUIC endpoint needs its own instance because
+/// the obfuscators are stateful.
+fn build_obfs(params: &ObfsParams) -> HysteriaObfuscator {
+    let (kind, password, min_pkt, max_pkt) = params;
+    match (kind.to_ascii_lowercase().as_str(), password.as_deref()) {
+        ("gecko", Some(p)) if !p.is_empty() => {
+            HysteriaObfuscator::Gecko(GeckoObfs::new(p, *min_pkt, *max_pkt))
+        }
+        ("salamander", Some(p)) if !p.is_empty() => {
+            HysteriaObfuscator::Salamander(SalamanderObfs::new(p))
+        }
+        _ => HysteriaObfuscator::None,
+    }
+}
+
+/// Ports to bind in addition to `primary`, parsed from `ports`/`server_ports`
+/// (`"20000-20010"`, `"20000,20002"` or a mix). Bounded to 64 extra ports so a
+/// typo cannot exhaust the file-descriptor budget.
+fn hop_ports(node_info: &NodeInfo, primary: u16) -> Vec<u16> {
+    let Some(spec) = node_info.ports.as_deref() else {
+        return Vec::new();
+    };
+    let mut ports: Vec<u16> = Vec::new();
+    for part in spec.split([',', ';', ' ', '\n']) {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        if let Some((start, end)) = part.split_once('-') {
+            if let (Ok(start), Ok(end)) = (start.trim().parse::<u16>(), end.trim().parse::<u16>()) {
+                let (low, high) = if start <= end {
+                    (start, end)
+                } else {
+                    (end, start)
+                };
+                for port in low..=high {
+                    if port != primary {
+                        ports.push(port);
+                    }
+                    if ports.len() >= 64 {
+                        break;
+                    }
+                }
+            }
+        } else if let Ok(port) = part.parse::<u16>() {
+            if port != primary {
+                ports.push(port);
+            }
+        }
+        if ports.len() >= 64 {
+            break;
+        }
+    }
+    ports.sort_unstable();
+    ports.dedup();
+    ports.truncate(64);
+    ports
 }
 
 async fn handle_hy2_connection(

@@ -17,6 +17,8 @@ pub struct NodeConfig {
     pub key_file: Option<PathBuf>,
     pub cert_domain: Option<String>,
     pub cert_mode: Option<String>,
+    /// Force the protocol for this node (overrides the panel response).
+    pub node_type: Option<String>,
     pub cert_key_length: Option<String>,
     pub acme_server: Option<String>,
     pub acme_email: Option<String>,
@@ -120,6 +122,12 @@ impl NodeConfig {
                         "key_file" => self.key_file = Some(normalize_cert_path(val)),
                         "cert_domain" => self.cert_domain = Some(val.clone()),
                         "cert_mode" => self.cert_mode = Some(val.clone()),
+                        "node_type" | "protocol" | "force_node_type" => {
+                            let t = val.trim().to_ascii_lowercase();
+                            if !t.is_empty() && t != "auto" {
+                                self.node_type = Some(crate::config::global::normalize_node_type(&t));
+                            }
+                        }
                         "cert_key_length" => self.cert_key_length = Some(val.clone()),
                         "acme_server" => self.acme_server = Some(val.clone()),
                         "acme_email" | "email" => self.acme_email = Some(val.clone()),
@@ -148,6 +156,18 @@ impl NodeConfig {
 
     pub fn inherit_from_global(&mut self, global: &crate::config::GlobalConfig) {
         if let Some(overrides) = global.node_overrides.get(&self.node_id) {
+            if self.node_type.is_none() {
+                if let Some(t) = overrides
+                    .get("node_type")
+                    .or_else(|| overrides.get("protocol"))
+                    .or_else(|| overrides.get("force_node_type"))
+                {
+                    let t = t.trim().to_ascii_lowercase();
+                    if !t.is_empty() && t != "auto" {
+                        self.node_type = Some(crate::config::global::normalize_node_type(&t));
+                    }
+                }
+            }
             if self.cert_mode.is_none() {
                 self.cert_mode = overrides.get("cert_mode").cloned();
             }
@@ -183,6 +203,9 @@ impl NodeConfig {
             }
         }
 
+        if self.node_type.is_none() {
+            self.node_type = global.node_type.clone();
+        }
         if self.cert_mode.is_none() {
             self.cert_mode = global.cert_mode.clone();
         }
@@ -210,6 +233,29 @@ impl NodeConfig {
         use base64::prelude::*;
         use serde_json::json;
         use std::io::{Error, ErrorKind};
+
+        // A locally forced protocol always wins over the panel response, which is
+        // what `install.sh --node-type=...` writes into the node section.
+        if let Some(forced) = &self.node_type {
+            let forced = crate::config::global::normalize_node_type(forced);
+            if !info.node_type.eq_ignore_ascii_case(&forced) {
+                tracing::info!(
+                    node_id = self.node_id,
+                    panel_type = %info.node_type,
+                    forced_type = %forced,
+                    "node_type is forced by local configuration"
+                );
+            }
+            info.node_type = forced;
+        }
+        if info.node_type.eq_ignore_ascii_case("hysteria2")
+            || info.node_type.eq_ignore_ascii_case("hy2")
+        {
+            info.node_type = "hysteria2".to_string();
+            if info.version.is_none() {
+                info.version = Some(2);
+            }
+        }
 
         if info.tls.is_none()
             && matches!(

@@ -67,6 +67,7 @@ pub struct OutboundDialer {
     out_ip_v6: Option<IpAddr>,
     auto_out_ip: bool,
     audit: parking_lot::RwLock<Option<Arc<crate::security::AuditController>>>,
+    panel_audit: parking_lot::RwLock<Option<Arc<crate::security::PanelAudit>>>,
 }
 
 impl OutboundDialer {
@@ -82,6 +83,20 @@ impl OutboundDialer {
             out_ip_v6,
             auto_out_ip,
             audit: parking_lot::RwLock::new(None),
+            panel_audit: parking_lot::RwLock::new(None),
+        }
+    }
+
+    /// Attach rules downloaded from the panel (Gvboard `UniProxy/audit`).
+    pub fn set_panel_audit(&self, panel_audit: Arc<crate::security::PanelAudit>) {
+        *self.panel_audit.write() = Some(panel_audit);
+    }
+
+    fn panel_verdict(&self, host: &str, ip: Option<IpAddr>, port: u16) -> crate::security::PanelVerdict {
+        let guard = self.panel_audit.read();
+        match guard.as_ref() {
+            Some(pa) => pa.check(host, ip, port),
+            None => crate::security::PanelVerdict::Allow,
         }
     }
 
@@ -100,6 +115,13 @@ impl OutboundDialer {
                 "Target blocked before DNS",
             ));
         }
+        if self.panel_verdict(host, host.parse().ok(), port) != crate::security::PanelVerdict::Allow
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Target blocked by panel audit rule",
+            ));
+        }
         let mut addresses = self.dns_resolver.resolve(host, port).await?;
         if addresses.is_empty() {
             return Err(io::Error::new(
@@ -115,6 +137,15 @@ impl OutboundDialer {
                     "Resolved target blocked by audit",
                 ));
             }
+        }
+        addresses.retain(|address| {
+            self.panel_verdict(host, Some(address.ip()), port) == crate::security::PanelVerdict::Allow
+        });
+        if addresses.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Resolved target blocked by panel audit rule",
+            ));
         }
         Ok(addresses)
     }

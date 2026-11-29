@@ -320,10 +320,16 @@ impl NodeRunner {
             let runner = self.clone();
             let mut shutdown_sub = shutdown_rx.resubscribe();
             tokio::spawn(async move {
+                let panel_push = runner
+                    .node_info
+                    .lock()
+                    .as_ref()
+                    .and_then(|info| info.push_interval);
                 let report_secs = runner
                     .node_config
                     .read()
                     .submit_interval
+                    .or(panel_push)
                     .unwrap_or(runner.global_config.node_report_interval);
                 let interval = Duration::from_secs(report_secs.max(10));
                 let mut ticker = tokio::time::interval(interval);
@@ -352,6 +358,7 @@ impl NodeRunner {
                     tokio::select! {
                         _ = shutdown_sub.recv() => break,
                         _ = ticker.tick() => {
+                            runner.refresh_panel_audit().await;
                             if let Some(url) = &runner.global_config.routes_url {
                                 match client.get(url).send().await {
                                     Ok(resp) if resp.status().is_success() => {
@@ -766,6 +773,27 @@ impl NodeRunner {
         synced
     }
 
+    /// Pull the panel audit rules (Gvboard). Cheap when nothing changed: the
+    /// panel answers 304 through the ETag cache.
+    async fn refresh_panel_audit(&self) {
+        let Some(panel_audit) = self.audit_logger.panel_audit() else {
+            return;
+        };
+        match self.panel_client.get_audit_rules(self.node_id).await {
+            Ok(Some(rules)) => {
+                if rules.is_empty() {
+                    panel_audit.clear();
+                } else {
+                    panel_audit.set_rules(&rules);
+                }
+            }
+            Ok(None) => panel_audit.clear(),
+            Err(e) => {
+                tracing::debug!(node_id = self.node_id, error = %e, "panel audit rule refresh failed");
+            }
+        }
+    }
+
     async fn report_data(&self, force: bool) {
         let _report_guard = self.report_lock.lock().await;
 
@@ -817,6 +845,26 @@ impl NodeRunner {
 
         if let Err(e) = self.save_pending().await {
             error!(node_id = self.node_id, error = %e, "Failed to persist traffic acknowledgement");
+        }
+
+        if let Some(panel_audit) = self.audit_logger.panel_audit() {
+            let hits = panel_audit.drain();
+            if !hits.is_empty() {
+                let pending = hits.len();
+                if let Err(e) = self
+                    .panel_client
+                    .report_audit_records(self.node_id, hits.clone())
+                    .await
+                {
+                    warn!(
+                        node_id = self.node_id,
+                        pending,
+                        error = %e,
+                        "Panel audit report failed; hits buffered for the next round"
+                    );
+                    panel_audit.requeue(hits);
+                }
+            }
         }
 
         let online_map = self.device_limiter.get_all_online_devices();

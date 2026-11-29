@@ -101,6 +101,8 @@ impl Default for AuditRecord {
 #[derive(Clone)]
 pub struct AuditLogger {
     tx: Option<UnboundedSender<AuditRecord>>,
+    /// Rules downloaded from the panel (Gvboard `UniProxy/audit`).
+    panel_audit: Option<std::sync::Arc<crate::security::PanelAudit>>,
 }
 
 impl AuditLogger {
@@ -124,10 +126,30 @@ impl AuditLogger {
                 }
             });
 
-            Self { tx: Some(tx) }
+            Self {
+                tx: Some(tx),
+                panel_audit: None,
+            }
         } else {
-            Self { tx: None }
+            Self {
+                tx: None,
+                panel_audit: None,
+            }
         }
+    }
+
+    /// Attach the panel audit rule set; every recorded connection is then
+    /// matched against it and hits are buffered for the node to report.
+    pub fn with_panel_audit(
+        mut self,
+        panel_audit: std::sync::Arc<crate::security::PanelAudit>,
+    ) -> Self {
+        self.panel_audit = Some(panel_audit);
+        self
+    }
+
+    pub fn panel_audit(&self) -> Option<std::sync::Arc<crate::security::PanelAudit>> {
+        self.panel_audit.clone()
     }
 
     pub fn record(&self, mut record: AuditRecord) {
@@ -145,6 +167,9 @@ impl AuditLogger {
         }
         if record.source.is_empty() {
             record.source = "client".to_string();
+        }
+        if let Some(panel) = &self.panel_audit {
+            panel.observe(&record);
         }
         if let Some(tx) = &self.tx {
             let _ = tx.send(record);

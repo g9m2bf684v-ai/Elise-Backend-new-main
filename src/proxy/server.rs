@@ -4,7 +4,7 @@ use crate::config::GlobalConfig;
 use crate::dns::RuleBasedDNSManager;
 use crate::limiter::{ConnectionLimiter, DeviceLimiter, IpUserCache, RateLimiter};
 use crate::observability::{AuditLogger, ClickHouseLogger};
-use crate::panel::create_panel_client;
+use crate::panel::create_panel_client_with;
 use crate::proxy::node::NodeRunner;
 use crate::proxy::router::{OutboundDialer, Router};
 use crate::security::{AttackDefenseManager, AuditController, TLSManager};
@@ -33,10 +33,12 @@ impl MasterServer {
             self.global_config.node_ids.len()
         );
 
-        let panel_client = create_panel_client(
+        let panel_client = create_panel_client_with(
             &self.global_config.panel_type,
             &self.global_config.api_host,
             &self.global_config.api_key,
+            self.global_config.node_type.as_deref(),
+            &self.global_config.node_mode,
         );
 
         let dns_manager = Arc::new(RuleBasedDNSManager::new(
@@ -70,6 +72,10 @@ impl MasterServer {
             self.global_config.geosite_file.clone(),
         ));
 
+        // Panel-driven audit rules (Gvboard). Enforcement lives in the dialer;
+        // hits are collected by the audit logger and reported per node.
+        let panel_audit = Arc::new(crate::security::PanelAudit::new(geo_engine.clone()));
+
         let routes_config = RoutesConfig::load_from_file(&self.global_config.routes_file);
         let router = Arc::new(Router::new(routes_config, dialer, geo_engine.clone()));
 
@@ -99,6 +105,9 @@ impl MasterServer {
         ));
 
         router.dialer().set_audit(audit.clone());
+        if self.global_config.panel_audit_enable {
+            router.dialer().set_panel_audit(panel_audit.clone());
+        }
 
         let defense = Arc::new(AttackDefenseManager::default());
 
@@ -107,9 +116,10 @@ impl MasterServer {
             self.global_config.fake_sni.clone(),
         ));
 
-        let audit_logger = Arc::new(AuditLogger::new(
-            self.global_config.audit_log_file.as_deref(),
-        ));
+        let audit_logger = Arc::new(
+            AuditLogger::new(self.global_config.audit_log_file.as_deref())
+                .with_panel_audit(panel_audit.clone()),
+        );
         let clickhouse_logger = Arc::new(ClickHouseLogger::new(
             self.global_config.clickhouse_enabled,
             self.global_config.clickhouse_addr.clone(),

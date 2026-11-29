@@ -1,13 +1,17 @@
+pub mod gvboard;
 pub mod ppanel;
 pub mod sspanel;
 pub mod types;
+pub mod uniproxy;
 pub mod v2board;
 pub mod xboard;
 pub mod xiaov2board;
 
+pub use gvboard::GvboardClient;
 pub use ppanel::PPanelClient;
 pub use sspanel::SSPanelClient;
-pub use types::{NodeInfo, NodeStatusReport, OnlineDeviceItem, TrafficItem, User};
+pub use types::{AuditHit, AuditRuleDef, NodeInfo, NodeStatusReport, OnlineDeviceItem, TrafficItem, User};
+pub use uniproxy::NodeMode;
 pub use v2board::V2BoardClient;
 pub use xboard::XboardClient;
 pub use xiaov2board::XiaoV2BoardClient;
@@ -45,6 +49,26 @@ pub trait PanelClient: Send + Sync {
         &self,
         _node_id: u32,
         _status: &NodeStatusReport,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        Ok(())
+    }
+
+    /// Download the panel audit rules (`UniProxy/audit`).
+    ///
+    /// `Ok(None)` means the panel has no audit endpoint (V3Board, Xboard);
+    /// `Ok(Some(vec![]))` means audit is supported but currently disabled.
+    async fn get_audit_rules(
+        &self,
+        _node_id: u32,
+    ) -> Result<Option<Vec<AuditRuleDef>>, Box<dyn std::error::Error + Send + Sync>> {
+        Ok(None)
+    }
+
+    /// Report audit hits back to the panel.
+    async fn report_audit_records(
+        &self,
+        _node_id: u32,
+        _records: Vec<AuditHit>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         Ok(())
     }
@@ -90,42 +114,6 @@ impl PanelClient for XboardClient {
         status: &NodeStatusReport,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         self.report_node_status(node_id, status).await
-    }
-}
-
-#[async_trait]
-impl PanelClient for V2BoardClient {
-    async fn get_node_info(
-        &self,
-        node_id: u32,
-    ) -> Result<NodeInfo, Box<dyn std::error::Error + Send + Sync>> {
-        self.get_node_info(node_id).await
-    }
-    async fn get_users(
-        &self,
-        node_id: u32,
-    ) -> Result<Vec<User>, Box<dyn std::error::Error + Send + Sync>> {
-        self.get_users(node_id).await
-    }
-    async fn report_traffic(
-        &self,
-        node_id: u32,
-        traffic: Vec<TrafficItem>,
-    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        self.report_traffic(node_id, traffic).await
-    }
-    async fn report_online_devices(
-        &self,
-        node_id: u32,
-        devices: Vec<OnlineDeviceItem>,
-    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        self.report_online_devices(node_id, devices).await
-    }
-    async fn get_user_alivelist(
-        &self,
-        node_id: u32,
-    ) -> Result<std::collections::HashMap<u32, u32>, Box<dyn std::error::Error + Send + Sync>> {
-        self.get_user_alivelist(node_id).await
     }
 }
 
@@ -232,8 +220,32 @@ impl PanelClient for XiaoV2BoardClient {
 }
 
 pub fn create_panel_client(panel_type: &str, url: &str, key: &str) -> Arc<dyn PanelClient> {
+    create_panel_client_with(panel_type, url, key, None, "auto")
+}
+
+/// Like [`create_panel_client`] but takes the locally configured `node_type`
+/// and the node API mode (`auto` | `classic` | `v2node`).
+///
+/// `node_type` is mandatory for classic (per-protocol) V2Board/V3Board nodes,
+/// because their `UniProxy/config` endpoint does not echo the protocol.
+pub fn create_panel_client_with(
+    panel_type: &str,
+    url: &str,
+    key: &str,
+    node_type: Option<&str>,
+    node_mode: &str,
+) -> Arc<dyn PanelClient> {
+    let mode = NodeMode::parse(node_mode);
     match panel_type.to_lowercase().as_str() {
-        "v2board" => Arc::new(V2BoardClient::new(url.to_string(), key.to_string())),
+        "v2board" => Arc::new(V2BoardClient::with_options(
+            url.to_string(),
+            key.to_string(),
+            node_type.map(str::to_owned),
+            mode,
+        )),
+        "gvboard" | "youyiboard" => {
+            Arc::new(GvboardClient::new(url.to_string(), key.to_string()))
+        }
         "xiaov2board" | "xiaov2b" => {
             Arc::new(XiaoV2BoardClient::new(url.to_string(), key.to_string()))
         }

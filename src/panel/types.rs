@@ -130,6 +130,12 @@ pub struct NodeInfo {
     pub traffic_pattern: Option<String>,
     #[serde(default)]
     pub transport: Option<String>,
+    /// `base_config.pull_interval` (seconds) advertised by the panel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pull_interval: Option<u64>,
+    /// `base_config.push_interval` (seconds) advertised by the panel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push_interval: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -163,4 +169,29 @@ pub struct NodeStatusReport {
     pub out_speed: u64,
     pub tasks_count: u32,
     pub kernel_status: bool,
+}
+
+/// One audit rule downloaded from the panel (`UniProxy/audit`, Gvboard only).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AuditRuleDef {
+    pub id: u64,
+    /// `log` | `block` | `ban`
+    pub action: String,
+    /// Normalized rule lines, in panel block-list syntax.
+    pub lines: Vec<String>,
+}
+
+/// One audit hit reported back to the panel.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AuditHit {
+    /// Subscription id (the node-side user id).
+    pub user_id: u32,
+    pub rule_id: u64,
+    pub action: String,
+    pub target: String,
+    pub network: String,
+    pub ip: String,
+    pub count: u64,
+    /// Unix seconds.
+    pub time: i64,
 }

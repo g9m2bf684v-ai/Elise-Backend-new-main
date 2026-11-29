@@ -1,5 +1,6 @@
 pub mod acme;
 pub mod audit;
+pub mod panel_audit;
 pub mod defense;
 pub mod ech;
 pub mod reality;
@@ -9,6 +10,7 @@ pub use acme::{
     check_cert_validity, ensure_acme_certificate, obtain_certificate, AcmeConfig, CertStatus,
 };
 pub use audit::AuditController;
+pub use panel_audit::{PanelAudit, PanelVerdict};
 pub use defense::AttackDefenseManager;
 pub use ech::EchKeyPair;
 pub use reality::{generate_reality_keypair, generate_short_id, RealityKeyPair};
