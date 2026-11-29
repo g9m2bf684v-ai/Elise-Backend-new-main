@@ -17,7 +17,7 @@ fi
 CONF_DIR="/etc/elise"
 MAIN_CONF="$CONF_DIR/elise.conf"
 SYSTEMD_SERVICE="elise.service"
-GITHUB_REPO="Grandova/Elise-Backend"
+GITHUB_REPO="${ELISE_REPO:-dz100001/elisenew}"
 
 RED="\033[31m"
 GREEN="\033[32m"
@@ -321,14 +321,16 @@ cmd_setup() {
     local p_type p_url p_key p_id p_listen
     echo "1. 请选择对接面板类型："
     echo "   1) XBoard"
-    echo "   2) V2Board"
-    echo "   3) PPanel"
-    echo "   4) SSPanel"
-    read -rp "请选择 [1-4，默认 1]: " t_opt
+    echo "   2) V2Board / V3Board"
+    echo "   3) Gvboard (native machine API)"
+    echo "   4) PPanel"
+    echo "   5) SSPanel"
+    read -rp "请选择 [1-5，默认 1]: " t_opt
     case "$t_opt" in
         2) p_type="v2board" ;;
-        3) p_type="ppanel" ;;
-        4) p_type="sspanel" ;;
+        3) p_type="gvboard" ;;
+        4) p_type="ppanel" ;;
+        5) p_type="sspanel" ;;
         *) p_type="xboard" ;;
     esac
     
@@ -813,13 +815,13 @@ cmd_update() {
     check_root
     local target="${1:-stable}"
     echo -e "${BLUE}准备更新 Elise ($target) ...${RESET}"
+    local -a upd=(update)
     if [[ "$target" == "beta" || "$target" == "--beta" ]]; then
-        bash <(curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPO/main/scripts/install.sh") --beta
-    elif [[ "$target" == "stable" ]]; then
-        bash <(curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPO/main/scripts/install.sh")
-    else
-        bash <(curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPO/main/scripts/install.sh") "$target"
+        upd+=(--beta)
+    elif [[ "$target" != "stable" ]]; then
+        upd+=("--version=$target")
     fi
+    bash <(curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPO/main/install.sh") "${upd[@]}"         --repo="$GITHUB_REPO"
 }
 
 cmd_uninstall() {
