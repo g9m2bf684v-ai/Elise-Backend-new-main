@@ -53,6 +53,22 @@ open(p, 'w').write(s)
 PY
 chmod +x "$T"
 
+# Make the sandbox exercise the systemd code path on every platform (macOS has
+# no systemctl, and CI runners differ): a fake systemctl plus the marker dir
+# that detect_service_manager looks for.
+mkdir -p "$ROOT/no-systemd" "$ROOT/fakebin"
+cat >"$ROOT/fakebin/systemctl" <<'EOS'
+#!/usr/bin/env bash
+case "${1:-}" in
+    is-active)  exit 3 ;;
+    is-enabled) exit 1 ;;
+    daemon-reload|enable|disable|start|stop|restart|status) exit 0 ;;
+    *) exit 0 ;;
+esac
+EOS
+chmod +x "$ROOT/fakebin/systemctl"
+export PATH="$ROOT/fakebin:$PATH"
+
 mkdir -p "$ROOT/bin"
 cat >"$ROOT/bin/fake-elise" <<'EOF'
 #!/bin/sh

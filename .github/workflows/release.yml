@@ -71,7 +71,17 @@ jobs:
           bash -n scripts/elise.openrc
 
       - name: Installer sandbox (config generation, multi-node, cert modes)
-        run: bash tests/install-sandbox.sh
+        run: |
+          set -o pipefail
+          bash -x tests/install-sandbox.sh 2>&1 | tee /tmp/installer-sandbox.log
+
+      - name: Upload installer sandbox log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-sandbox-log
+          path: /tmp/installer-sandbox.log
+          if-no-files-found: ignore
 
       - name: Cargo check
         run: cargo check --locked --all-targets
@@ -125,9 +135,17 @@ jobs:
 
       - name: Smoke test the binary
         run: |
+          set -euo pipefail
           file "dist/${{ matrix.artifact }}" || true
-          # The musl build runs on the glibc runner through the static loader.
-          ./dist/${{ matrix.artifact }} --version
+          # Both builds are static, but only the runner's own architecture can
+          # be executed here (an arm64 ELF on an x86_64 runner exits 126).
+          if [[ "${{ matrix.arch }}" == "amd64" ]]; then
+            ./dist/${{ matrix.artifact }} --version
+          else
+            echo "skipping execution of the ${{ matrix.arch }} binary on an x86_64 runner"
+            # Sanity-check the ELF header instead.
+            od -An -tx1 -N4 "dist/${{ matrix.artifact }}" | grep -q "7f 45 4c 46"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

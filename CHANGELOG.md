@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.0.1 — CI release fix
+
+* `release.yml`: the arm64 build failed at the smoke test with exit code 126
+  (an ARM ELF cannot be executed on an x86_64 runner). The step now executes
+  only the runner's own architecture and validates the arm64 ELF header
+  instead, so both artifacts are uploaded and the release is published.
+* `release.yml`: the installer sandbox runs with `bash -x` and its log is
+  uploaded as an artifact when the step fails, so a failure is diagnosable
+  without repository secrets.
+* `install.sh`: `systemctl daemon-reload` / `enable` failures are warnings
+  instead of aborting the installation (containers and CI VMs without a live
+  systemd, while the unit files are written correctly).
+* `tests/install-sandbox.sh`: the sandbox now always exercises the systemd
+  code path through a fake `systemctl` + marker directory, so macOS and CI
+  both cover `write_systemd_units`.
+
 ## 2.0.0 — panel API sync, Gvboard native, one-line installer
 
 This release re-synchronises the node backend with the panel sources

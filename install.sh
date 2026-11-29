@@ -704,8 +704,13 @@ WantedBy=multi-user.target
 EOF
     mv -f "${SYSTEMD_SERVICE}.new" "$SYSTEMD_SERVICE"
     mv -f "${SYSTEMD_TEMPLATE}.new" "$SYSTEMD_TEMPLATE"
-    systemctl daemon-reload
-    systemctl enable "${SERVICE_NAME}.service" >/dev/null 2>&1 || true
+    # `daemon-reload` can fail in containers/VMs without a live systemd even
+    # though the unit files are fine; never abort an install for it.
+    if ! systemctl daemon-reload 2>/dev/null; then
+        warn "systemctl daemon-reload failed; units written but not reloaded"
+    fi
+    systemctl enable "${SERVICE_NAME}.service" >/dev/null 2>&1 \
+        || warn "systemctl enable failed; enable it manually: systemctl enable elise"
     ok "systemd units installed (elise.service, elise@.service)"
 }
 
