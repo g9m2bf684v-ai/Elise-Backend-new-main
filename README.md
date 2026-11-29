@@ -11,7 +11,7 @@
 `Rust stable` &nbsp;•&nbsp; `PolyForm Noncommercial License`
 
 <p>
-  提供 <b>测试基于Xboard 详细支持请查看 [支持协议测试查看](https://github.com/Grandova/Elise-Backend/blob/main/Support%20protocol.md)</b><br><b><strong>以西面板支持需自行测试 <strong></strong>XiaoV2Board</b>、<b>PPanel</b>、<b>V2Board</b>、<b>SSPanel-UIM</b> 等主流面板<br/>
+  提供 <b>测试基于Xboard 详细支持请查看 [支持协议测试查看](https://github.com/g9m2bf684v-ai/Elise-Backend-new-main/blob/main/Support%20protocol.md)</b><br><b><strong>以西面板支持需自行测试 <strong></strong>XiaoV2Board</b>、<b>PPanel</b>、<b>V2Board</b>、<b>SSPanel-UIM</b> 等主流面板<br/>
   协议实现涵盖 <b>VLESS、VMess、Trojan、Shadowsocks、Shadowsocks 2022、Hysteria2、AnyTLS、Mieru</b>
 </p>
 
@@ -23,44 +23,64 @@
 
 <a id="section-1"></a>
 
+> **来源 / Attribution**：本项目基于上游 [Grandova/Elise-Backend](https://github.com/Grandova/Elise-Backend)
+> （PolyForm Noncommercial 1.0.0）开发，2.0.0 增加了 V3Board / Gvboard 节点 API 同步、Gvboard native
+> machine API、面板审计、Hysteria2 端口跳跃与一键安装器。上游版权与许可条款保持不变，见 [LICENSE](LICENSE)。
+
+
 # 1. 快速安装与运维
 
 <a id="section-1-1"></a>
 
 ### 1.1 一键脚本安装
 
-安装脚本面向 Linux amd64 / arm64，需要 root、Bash、curl、python3、CA 证书及运行中的 systemd 或 OpenRC。Debian / Ubuntu / CentOS / AlmaLinux / RockyLinux / Alpine 等环境仍需确认发布包的 libc 与系统版本匹配。
+安装器面向 Linux **amd64 / arm64**，需要 root、Bash、curl、tar，以及运行中的 systemd 或 OpenRC；
+`sha256sum` / `shasum` / `openssl` 任一可用即可校验发布包（**不再依赖 python3**）。
+Debian / Ubuntu / CentOS / AlmaLinux / RockyLinux / Alpine 等环境仍需确认发布包的 libc 与系统版本匹配。
 
-```bash
-# 自动安装或更新最新正式版
-bash <(curl -fsSL https://raw.githubusercontent.com/Grandova/Elise-Backend/main/scripts/install.sh)
-
-# 安装指定发布版本
-bash <(curl -fsSL https://raw.githubusercontent.com/Grandova/Elise-Backend/main/scripts/install.sh) v1.0.0
-
-# 安装最新测试版 (Beta)
-bash <(curl -fsSL https://raw.githubusercontent.com/Grandova/Elise-Backend/main/scripts/install.sh) --beta
-```
-
-### 1.1.1 无需交互的一行安装 (v2.0)
-
-安装器支持完整 CLI 参数，可直接生成配置、安装 systemd 服务并启动；支持 V2Board / **V3Board** /
-**Gvboard**（含 native machine API）、VLESS-REALITY、Hysteria2/UDP、AnyTLS、Trojan、Shadowsocks 2022。
+**推荐：非交互一条命令**（生成配置 → 安装 systemd/OpenRC → 立即启动）
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh | bash -s -- install \
   --panel-url=https://panel.example.com \
-  --api-key=YOUR_TOKEN \
+  --api-key=YOUR_SERVER_TOKEN \
   --node-id=224 \
   --node-type=vless \
   --panel-type=v2board \
   --cert-mode=none
 ```
 
-多节点、证书模式、Gvboard enroll 与面板 API 兼容矩阵见 **[INSTALL.md](INSTALL.md)**，快速管理命令：
-`elise start|stop|restart|status|log|config|update|uninstall`。
+- `--panel-type`：`v2board`（兼容 V2Board/**V3Board**）、`gvboard`（native machine API）、
+  `xboard`、`xiaov2board`、`ppanel`、`sspanel`。
+- `--node-type`：`vless`、`vmess`、`trojan`、`shadowsocks`、`hysteria2`、`anytls`、`tuic`、`mieru`、`naive`。
+- `--cert-mode`：`none`（VLESS-REALITY / relay）、`file`（`--cert-file` / `--key-file`）、
+  `http`（ACME HTTP-01）、`dns`（acme.sh DNS-01 + `--dns-provider` / `--dns-env`）。
 
-脚本下载 GitHub Release 并核对 SHA-256。原生程序安装到 `/usr/local/elise/elise`，配置在 `/etc/elise/elise.conf`。systemd/OpenRC 使用各自服务文件。`/usr/local/bin/elise` 优先安装管理脚本，获取不到时可能链接原生二进制；只有前者提供交互菜单。本地源码与线上 Release 可能不同。
+**其他用法**
+
+```bash
+# 指定版本 / 测试版（保留现有配置）
+curl -fsSL .../install.sh | bash -s -- update --version=2.0.0
+curl -fsSL .../install.sh | bash -s -- update --beta
+
+# 同一 VPS 增加第二个节点（不覆盖正在运行的节点）
+curl -fsSL .../install.sh -o /tmp/elise-install.sh
+bash /tmp/elise-install.sh add --node-id=225 --node-type=hysteria2 --cert-mode=file \
+  --cert-file=/etc/elise/cert/cert.pem --key-file=/etc/elise/cert/key.pem
+
+# 运维
+elise start | stop | restart | status
+elise log -f
+elise config            # 查看（panel_key 已打码）
+elise uninstall [--purge]
+```
+
+常用参数：`--listen`、`--server-name`、`--check-interval`、`--submit-interval`、`--set KEY=VALUE`、
+`--machine-code`（Gvboard 原生 enroll）、`--version`、`--beta`、`--local-binary`（离线安装）、
+`--no-start`、`--force`、`--repo=owner/name`。完整参数表、面板兼容矩阵与故障排查见 **[INSTALL.md](INSTALL.md)**。
+
+> 本仓默认 `--repo=g9m2bf684v-ai/Elise-Backend-new-main`；改成自己的仓库或改名后用 `--repo` 覆盖，
+> 或设置环境变量 `ELISE_REPO=owner/name`。安装器在本地 checkout 中运行时也会自动读取 `origin`。
 
 ---
 
@@ -1115,8 +1135,8 @@ lsof -i :443   # 或 netstat -tlpn | grep 443
 使用当前稳定版 Rust 与相应平台 C/C++ 构建工具。最低 Rust 版本尚未建立独立验证；不能继续承诺 Rust 1.80 能编译当前锁文件。
 
 ~~~bash
-git clone https://github.com/Grandova/Elise-Backend.git
-cd Elise-Backend
+git clone https://github.com/g9m2bf684v-ai/Elise-Backend-new-main.git
+cd Elise-Backend-new-main
 cargo build --release --locked
 ~~~
 

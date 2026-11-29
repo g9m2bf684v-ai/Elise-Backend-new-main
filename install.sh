@@ -487,28 +487,30 @@ github_api_get() { # github_api_get <path> <dest>
         --output "$dest" "https://api.github.com/repos/${ELISE_REPO}${path}"
 }
 
-BETA_TAG_PY='
-import json, sys
-kind = sys.argv[2]
-data = json.load(open(sys.argv[1]))
-items = data if isinstance(data, list) else [data]
-for item in items:
-    if item.get("draft"):
-        continue
-    if kind == "prerelease" and not item.get("prerelease"):
-        continue
-    tag = (item.get("tag_name") or "").strip()
-    if not tag:
-        continue
-    print(tag[1:] if tag.startswith("v") else tag)
-    raise SystemExit(0)
-raise SystemExit(1)
-'
-
-# Pick a tag out of a GitHub release payload (single object or a list).
+# Pick the first matching tag out of a GitHub release payload (a single object
+# for /releases/latest, or a list for --beta) without requiring python3.
 release_tag_from() {
     local json=$1 kind=$2
-    python3 -c "$BETA_TAG_PY" "$json" "$kind" 2>/dev/null
+    local -a tags=() drafts=() pres=()
+    local line i
+    while IFS= read -r line; do tags+=("$line"); done \
+        < <(sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$json")
+    while IFS= read -r line; do drafts+=("$line"); done \
+        < <(sed -n 's/.*"draft"[[:space:]]*:[[:space:]]*\([a-z]*\).*/\1/p' "$json")
+    while IFS= read -r line; do pres+=("$line"); done \
+        < <(sed -n 's/.*"prerelease"[[:space:]]*:[[:space:]]*\([a-z]*\).*/\1/p' "$json")
+
+    for ((i = 0; i < ${#tags[@]}; i++)); do
+        if [[ "${drafts[$i]:-false}" == "true" ]]; then
+            continue
+        fi
+        if [[ "$kind" == "prerelease" && "${pres[$i]:-false}" != "true" ]]; then
+            continue
+        fi
+        printf '%s\n' "${tags[$i]#v}"
+        return 0
+    done
+    return 1
 }
 
 resolve_release_tag() {

@@ -9,6 +9,9 @@
 
 ## 1. Cài 1 dòng lệnh (non-interactive)
 
+**Yêu cầu:** Linux `amd64`/`arm64`, root, `bash`, `curl`, `tar`, và `systemd` hoặc `OpenRC`
+(`sha256sum`/`shasum`/`openssl` để verify release; **không cần python3**).
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh | bash -s -- install \
   --panel-url=https://panel.example.com \
@@ -131,6 +134,8 @@ Sau đó Elise dùng `GET /api/v2/server/machine/config` (Bearer) để lấy da
 | `--check-interval`, `--submit-interval` | Chu kỳ pull/push (giây) |
 | `--set KEY=VALUE` | Ghi thêm key bất kỳ vào section của node |
 | `--version`, `--beta` | Ghim release / dùng pre-release |
+| `--repo=OWNER/NAME` | Đổi repo tải release (mặc định `g9m2bf684v-ai/Elise-Backend-new-main`); cũng đọc `ELISE_REPO` hoặc `origin` của checkout |
+| `--machine-code=CODE` | Gvboard native enroll (code 1 lần, 30 phút) → tự lưu token `gvm_...` |
 | `--local-binary`, `--download-url` | Cài offline / từ URL riêng |
 | `--force`, `--no-start`, `--purge` | Ghi đè config, không start, xoá cả `/etc/elise` |
 

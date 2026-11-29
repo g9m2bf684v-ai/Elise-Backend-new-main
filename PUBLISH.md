@@ -1,13 +1,18 @@
 # Đưa mã nguồn lên GitHub (g9m2bf684v-ai/Elise-Backend-new-main)
 
-Repo đã được khởi tạo sẵn trong thư mục này (nhánh `main`, tag `v2.0.0`):
+Repo đã được publish tại **`g9m2bf684v-ai/Elise-Backend-new-main`** (nhánh `main`),
+và trong thư mục này đang có thêm các commit + tag `v2.0.0` **chưa push**:
 
 ```
-chore(release): script publish lên GitHub + hướng dẫn
-ci+docs: workflow release g9m2bf684v-ai/Elise-Backend-new-main và tài liệu v2.0.0
-feat(installer): cài 1 dòng lệnh, multi-node và 4 chế độ cert
-fix(panel): đồng bộ node API với V3Board & Gvboard
-chore: import Elise-Backend 1.0.0 upstream tree
+git log --oneline
+  docs+installer: rà soát toàn diện README/installer, bỏ phụ thuộc python3
+  chore: trỏ mặc định về repo g9m2bf684v-ai/Elise-Backend-new-main
+  docs: hướng dẫn publish bằng GitHub Desktop (macOS)
+  chore(release): script publish lên GitHub + hướng dẫn
+  ci+docs: workflow release ... và tài liệu v2.0.0
+  feat(installer): cài 1 dòng lệnh, multi-node và 4 chế độ cert
+  fix(panel): đồng bộ node API với V3Board & Gvboard
+  chore: import Elise-Backend 1.0.0 upstream tree
 ```
 
 `.gitignore` đã loại `dist/` (binary do CI tạo), `docs/` (bản audit nội bộ của
@@ -36,22 +41,24 @@ Repo trong thư mục này **đã có `.git`** (5 commit + tag `v2.0.0`), nên c
 
 1. Menu **Repository → Publish repository…**
 2. Điền:
-   * **Name:** `elisenew`
+   * **Name:** giữ mặc định **`Elise-Backend-new-main`** (Desktop lấy theo tên thư mục).
+     Nếu muốn URL gọn: đặt `elisenew` và nhớ dùng `--repo` tương ứng.
    * **Description:** `Elise-Backend 2.0.0 - node backend cho V2Board/V3Board/Gvboard`
    * **Keep this code private:** ❌ **bỏ tick** (repo public thì `install.sh` 1 dòng
      lệnh và tải release mới chạy được)
 3. Bấm **Publish repository**.
 
-Desktop sẽ tạo `https://github.com/<tài-khoản-của-bạn>/elisenew` và push nhánh `main`.
+Desktop sẽ tạo `https://github.com/g9m2bf684v-ai/Elise-Backend-new-main` và push
+nhánh `main`. Repo này **đã publish** (commit `839e148`), nên từ giờ chỉ cần
+**Push origin** mỗi khi có commit mới.
 
-> Repo đã publish là **`g9m2bf684v-ai/Elise-Backend-new-main`** — đúng bằng mặc
-> định trong `install.sh` (Desktop lấy tên theo thư mục). Muốn URL gọn hơn thì
-> đổi tên repo thành `elisenew` (Settings → Repository name), GitHub tự redirect,
-> khi đó thêm `--repo=g9m2bf684v-ai/elisenew`. Với tài khoản/tên khác, đổi bằng
-> `--repo=<user>/<name>` hoặc `ELISE_REPO=<user>/<name>`, ví dụ:
+> Tên repo hiện tại đã là mặc định của `install.sh`
+> (`ELISE_REPO_DEFAULT="g9m2bf684v-ai/Elise-Backend-new-main"`). Nếu đổi tên repo
+> sang `elisenew` (Settings → Repository name, GitHub tự redirect), chỉ cần thêm
+> `--repo=g9m2bf684v-ai/elisenew` khi cài. Với tài khoản/tên khác:
 > ```bash
-> curl -fsSL https://raw.githubusercontent.com/<user>/elisenew/main/install.sh -o /tmp/e.sh
-> bash /tmp/e.sh install ... --repo=<user>/elisenew
+> curl -fsSL https://raw.githubusercontent.com/<user>/<name>/main/install.sh -o /tmp/e.sh
+> bash /tmp/e.sh install ... --repo=<user>/<name>
 > ```
 
 ### 0.3 Push tag `v2.0.0` (Desktop không có nút tạo tag)

@@ -150,6 +150,27 @@ bash "$T" install --panel-url=https://panel.example.com --api-key=k \
 check "offline tarball install works" test -x "$ROOT/usr/local/elise/elise"
 check "offline tarball node recorded" grep -q '^\[node_301\]$' "$ROOT/etc/elise/elise.conf"
 
+# 7c. release tag parser (pure bash, no python3) used by --beta / latest
+cat >"$ROOT/rel-latest.json" <<'JSON'
+{ "tag_name": "v2.0.0", "draft": false, "prerelease": false }
+JSON
+cat >"$ROOT/rel-list.json" <<'JSON'
+[
+  { "tag_name": "v2.0.9-draft", "draft": true, "prerelease": false },
+  { "tag_name": "v2.1.0-beta.1", "draft": false, "prerelease": true },
+  { "tag_name": "v2.0.0", "draft": false, "prerelease": false }
+]
+JSON
+awk '/^release_tag_from\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$T" >"$ROOT/tagfn.sh"
+cat >"$ROOT/tagcall.sh" <<'EOS'
+set -euo pipefail
+source "$1"
+release_tag_from "$2" "$3"
+EOS
+check "tag parser: latest release" test "$(bash "$ROOT/tagcall.sh" "$ROOT/tagfn.sh" "$ROOT/rel-latest.json" any)" = "2.0.0"
+check "tag parser: beta picks prerelease" test "$(bash "$ROOT/tagcall.sh" "$ROOT/tagfn.sh" "$ROOT/rel-list.json" prerelease)" = "2.1.0-beta.1"
+check "tag parser: skips draft releases" test "$(bash "$ROOT/tagcall.sh" "$ROOT/tagfn.sh" "$ROOT/rel-list.json" any)" = "2.1.0-beta.1"
+
 # 8. uninstall keeps the config, purge removes it
 bash "$T" uninstall >/dev/null 2>&1
 check "uninstall keeps /etc/elise" test -f "$ROOT/etc/elise/elise.conf"
