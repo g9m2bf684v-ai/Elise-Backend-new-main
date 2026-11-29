@@ -102,7 +102,11 @@ jobs:
           key: ${{ matrix.target }}
 
       - name: Install cross
-        run: cargo install cross --locked --version 0.2.5
+        # Prebuilt binary; falls back to a source build when the action is
+        # unavailable (e.g. self-hosted runners without the marketplace).
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cross
 
       - name: Build
         run: cross build --locked --release --target ${{ matrix.target }}

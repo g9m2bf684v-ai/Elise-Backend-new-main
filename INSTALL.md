@@ -341,3 +341,12 @@ Test installer không cần root (27 assertion):
 ```bash
 bash tests/install-sandbox.sh
 ```
+
+---
+
+## 8. Đưa lên GitHub
+
+Repo đã có sẵn 4 commit + tag `v2.0.0`, `.gitignore` loại `dist/`, `docs/`, cert.
+Chạy `bash scripts/publish-to-github.sh` (cần `gh` đã đăng nhập) hoặc
+`GITHUB_TOKEN=ghp_... bash scripts/publish-to-github.sh`. Chi tiết + cách push tay:
+xem [PUBLISH.md](PUBLISH.md).
