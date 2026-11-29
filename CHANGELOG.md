@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.0.2 — dual installer syntax, panel auto-detect, SS obfs
+
+* `install.sh` accepts **both** documented invocation styles on one script and
+  one binary:
+  * Elise style: `install --panel-url=... --api-key=... --node-id=... --node-type=...`
+  * v2node style: `--api-host=... --node-id=... --api-key=...` (no subcommand)
+  * `--flag=value` **and** `--flag value`, plus snake_case aliases
+    (`--panel_url`, `--api_key`, `--node_type`, ...) and a positional version.
+  * `--node-type` is optional: without it the panel is asked for the protocol.
+* Panel client: when no `node_type` is configured and the panel has no v2node
+  row, the node probes `UniProxy/config` for
+  `vless → vmess → trojan → shadowsocks → hysteria → anytls → tuic` and keeps
+  the first usable answer. The discovered flavour is sticky, so later refreshes
+  go straight to the classic endpoint with its ETag.
+* Panel client: Shadowsocks `obfs: "http"|"tls"` + `obfs_settings{host,path}`
+  (V2Board/V3Board/Gvboard) is translated into `plugin=simple-obfs` +
+  `obfs=http;obfs-host=...;obfs-path=...`, so simple-obfs is actually enabled
+  instead of silently ignored.
+* Fixed piped install (`BASH_SOURCE[0]: unbound variable`) and the arm64 CI
+  smoke test (exit 126) from 2.0.1; installer sandbox now covers 36 assertions
+  including the piped path and both flag syntaxes.
+
 ## 2.0.1 — CI release fix
 
 * `release.yml`: the arm64 build failed at the smoke test with exit code 126
@@ -15,6 +37,10 @@
 * `tests/install-sandbox.sh`: the sandbox now always exercises the systemd
   code path through a fake `systemctl` + marker directory, so macOS and CI
   both cover `write_systemd_units`.
+* `install.sh`: fixed `BASH_SOURCE[0]: unbound variable` when the script is
+  piped (`curl ... | bash -s -- install ...`). Every `${BASH_SOURCE[0]}` now
+  has a `:-` fallback and the entry guard runs `main` both for a file and for
+  stdin; a regression test covers the piped path (32 assertions).
 
 ## 2.0.0 — panel API sync, Gvboard native, one-line installer
 

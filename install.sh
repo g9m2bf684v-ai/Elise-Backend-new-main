@@ -106,7 +106,7 @@ die()  { err "$*"; exit 1; }
 resolve_default_repo() {
     [[ -n "$ELISE_REPO" ]] && return 0
     local self_dir url
-    self_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)
+    self_dir=$(cd "$(dirname "${BASH_SOURCE[0]:-}")" 2>/dev/null && pwd || true)
     if [[ -n "$self_dir" && -d "${self_dir}/.git" ]] && command -v git >/dev/null 2>&1; then
         url=$(git -C "$self_dir" remote get-url origin 2>/dev/null || true)
         if [[ "$url" =~ github\.com[:/]+([^/]+)/([^/]+)$ ]]; then
@@ -124,6 +124,15 @@ Elise-Backend installer / manager (non-interactive)
 Usage:
   bash install.sh [command] [options]
 
+Both invocation styles are accepted, with or without a subcommand, and both
+`--flag=value` and `--flag value`:
+
+  # Elise style
+  curl -fsSL .../install.sh | bash -s -- install --panel-url=https://panel ... --node-id=122
+
+  # v2node style (no subcommand, --api-host alias)
+  curl -fsSL .../install.sh | bash -s -- --api-host=https://panel --node-id=122 --api-key=TOKEN
+
 Commands:
   install                Install or upgrade the node backend (default)
   add                    Add another node id to the same installation
@@ -136,6 +145,7 @@ Commands:
 
 Panel / node options:
   --panel-url=URL        Panel base URL, e.g. https://panel.example.com
+  --api-host=URL         Alias of --panel-url (v2node compatibility)
   --api-key=KEY          Node token (v2board/gvboard: server_token)
   --node-id=ID           Node id in the panel (repeat with `add` for more nodes)
   --node-type=TYPE       vless | vmess | trojan | shadowsocks | hysteria2 |
@@ -391,61 +401,99 @@ section_upsert() { # section_upsert <file> <section> <key> <value>
 # Argument parsing
 # --------------------------------------------------------------------------- #
 parse_args() {
-    local arg key value
-    for arg in "$@"; do
+    # Accepts both ecosystems on one script:
+    #   Elise style   : install --panel-url=... --api-key=... --node-id=...
+    #   v2node style  : --api-host=... --node-id=... --api-key=...   (no subcommand)
+    # and both `--flag=value` and `--flag value`.
+    local arg key name value
+    local value_flags=" panel-url api-host url host panel-key api-key token key node-id node node-type type protocol node-mode machine-code panel-type panel cert-mode cert-file key-file cert-domain domain cert-key-length acme-email email acme-server dns-provider listen listen-addr server-name sni check-interval submit-interval version repo local-binary download-url dns-env set "
+
+    while (( $# )); do
+        arg=$1
         case "$arg" in
-            -h|--help|help)   usage; exit 0 ;;
-            --)               continue ;;
-            --dns-env=*)      DNS_ENVS+=("${arg#*=}"); continue ;;
-            --set=*)          EXTRA_CONF+=("${arg#*=}"); continue ;;
-            --*=*)            key="${arg%%=*}"; value="${arg#*=}" ;;
-            --*)
-                key="$arg"
-                case "$key" in
-                    --force|--no-start|--purge|--self-signed|--allow-missing-cert|--beta) value="1" ;;
-                    *) die "Option '$key' requires a value (use --key=value)" ;;
-                esac
-                ;;
+            -h|--help|help) usage; exit 0 ;;
+            --) shift; continue ;;
             -*)
-                REST_ARGS+=("$arg"); continue ;;
+                if [[ "$arg" == *=* ]]; then
+                    key="${arg%%=*}"
+                    value="${arg#*=}"
+                    shift
+                else
+                    key="$arg"
+                    name="${key#--}"
+                    name="${name#-}"
+                    name="${name//_/-}"
+                    case "$name" in
+                        force|no-start|purge|self-signed|allow-missing-cert|beta|yes)
+                            value="1"
+                            shift
+                            ;;
+                        *)
+                            if [[ "$value_flags" == *" $name "* ]]; then
+                                (( $# >= 2 )) || die "Option '$arg' requires a value"
+                                value="$2"
+                                shift 2
+                            else
+                                die "Unknown option: $arg (see --help)"
+                            fi
+                            ;;
+                    esac
+                fi
+                ;;
             *)
-                if [[ -z "$CMD" ]]; then CMD="$arg"; else REST_ARGS+=("$arg"); fi
-                continue ;;
+                if [[ -z "$CMD" ]]; then
+                    case "$(lower "$arg")" in
+                        install|setup|add|node-add|start|stop|restart|status|log|logs|config|update|uninstall|version|help)
+                            CMD="$arg" ;;
+                        v[0-9]*|[0-9]*)
+                            VERSION="$arg"
+                            CMD="install" ;;
+                        *)
+                            die "Unknown command '$arg' (see --help)" ;;
+                    esac
+                else
+                    REST_ARGS+=("$arg")
+                fi
+                shift
+                continue
+                ;;
         esac
 
-        case "$key" in
-            --panel-url)         PANEL_URL="$value" ;;
-            --api-key|--token)   API_KEY="$value" ;;
-            --node-id)           NODE_ID="$value" ;;
-            --node-type)         NODE_TYPE="$value" ;;
-            --node-mode)         NODE_MODE="$value" ;;
-            --machine-code)      MACHINE_CODE="$value" ;;
-            --panel-type)        PANEL_TYPE="$value" ;;
-            --cert-mode)         CERT_MODE="$value" ;;
-            --cert-file)         CERT_FILE="$value" ;;
-            --key-file)          KEY_FILE="$value" ;;
-            --cert-domain|--domain) CERT_DOMAIN="$value" ;;
-            --cert-key-length)   CERT_KEY_LENGTH="$value" ;;
-            --acme-email|--email) ACME_EMAIL="$value" ;;
-            --acme-server)       ACME_SERVER="$value" ;;
-            --dns-provider)      DNS_PROVIDER="$value" ;;
-            --listen|--listen-addr) LISTEN_ADDR="$value" ;;
-            --server-name|--sni) SERVER_NAME="$value" ;;
-            --check-interval)    CHECK_INTERVAL="$value" ;;
-            --submit-interval)   SUBMIT_INTERVAL="$value" ;;
-            --version)           VERSION="$value" ;;
-            --repo)              ELISE_REPO="$value" ;;
-            --local-binary)      LOCAL_BINARY="$value" ;;
-            --download-url)      DOWNLOAD_URL="$value" ;;
-            --dns-env)           DNS_ENVS+=("$value") ;;
-            --set)               EXTRA_CONF+=("$value") ;;
-            --force)             FORCE=1 ;;
-            --no-start)          NO_START=1 ;;
-            --purge)             PURGE=1 ;;
-            --self-signed)       SELF_SIGNED=1 ;;
-            --allow-missing-cert) ALLOW_MISSING_CERT=1 ;;
-            --beta)              BETA=1 ;;
-            *) die "Unknown option: $key" ;;
+        name="${key#--}"
+        name="${name//_/-}"
+        case "$name" in
+            panel-url|api-host|url|host)   PANEL_URL="$value" ;;
+            panel-key|api-key|token|key)   API_KEY="$value" ;;
+            node-id|node)                  NODE_ID="$value" ;;
+            node-type|type|protocol)       NODE_TYPE="$value" ;;
+            node-mode)                     NODE_MODE="$value" ;;
+            machine-code)                  MACHINE_CODE="$value" ;;
+            panel-type|panel)              PANEL_TYPE="$value" ;;
+            cert-mode)                     CERT_MODE="$value" ;;
+            cert-file)                     CERT_FILE="$value" ;;
+            key-file)                      KEY_FILE="$value" ;;
+            cert-domain|domain)            CERT_DOMAIN="$value" ;;
+            cert-key-length)               CERT_KEY_LENGTH="$value" ;;
+            acme-email|email)              ACME_EMAIL="$value" ;;
+            acme-server)                   ACME_SERVER="$value" ;;
+            dns-provider)                  DNS_PROVIDER="$value" ;;
+            listen|listen-addr)            LISTEN_ADDR="$value" ;;
+            server-name|sni)               SERVER_NAME="$value" ;;
+            check-interval)                CHECK_INTERVAL="$value" ;;
+            submit-interval)               SUBMIT_INTERVAL="$value" ;;
+            version)                       VERSION="$value" ;;
+            repo)                          ELISE_REPO="$value" ;;
+            local-binary)                  LOCAL_BINARY="$value" ;;
+            download-url)                  DOWNLOAD_URL="$value" ;;
+            dns-env)                       DNS_ENVS+=("$value") ;;
+            set)                           EXTRA_CONF+=("$value") ;;
+            force)                         FORCE=1 ;;
+            no-start)                      NO_START=1 ;;
+            purge)                         PURGE=1 ;;
+            self-signed)                   SELF_SIGNED=1 ;;
+            allow-missing-cert)            ALLOW_MISSING_CERT=1 ;;
+            beta)                          BETA=1 ;;
+            *) die "Unknown option: $key (see --help)" ;;
         esac
     done
 
@@ -546,7 +594,7 @@ stage_binary() { # stage_binary -> prints path of the staged binary
     # Offline mode: a dist/ directory shipped next to this script (bare binary
     # or the release tarball produced by scripts/package-release.sh).
     local self_dir
-    self_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)
+    self_dir=$(cd "$(dirname "${BASH_SOURCE[0]:-}")" 2>/dev/null && pwd || true)
     if [[ -n "$self_dir" && -f "${self_dir}/dist/elise-linux-${ARCH}" ]]; then
         log "Using local build: ${self_dir}/dist/elise-linux-${ARCH}" >&2
         cp -f "${self_dir}/dist/elise-linux-${ARCH}" "$out"
@@ -1116,8 +1164,8 @@ install_support_files() {
     local src_dir="" name
     if [[ -d "${WORK}/elise/example" ]]; then
         src_dir="${WORK}/elise/example"
-    elif [[ -d "$(dirname "${BASH_SOURCE[0]}")/example" ]]; then
-        src_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/example"
+    elif [[ -d "$(dirname "${BASH_SOURCE[0]:-}")/example" ]]; then
+        src_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-}")" && pwd)/example"
     fi
     if [[ -n "$src_dir" ]]; then
         for name in routes.toml dns.yml blockList whiteList; do
@@ -1483,4 +1531,8 @@ main() {
     esac
 }
 
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi
+# Run the script when executed (`bash install.sh ...`) or piped
+# (`curl ... | bash -s -- ...`); skip when sourced for testing.
+if [[ -z "${BASH_SOURCE[0]:-}" || "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi

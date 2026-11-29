@@ -12,6 +12,27 @@
 **Yêu cầu:** Linux `amd64`/`arm64`, root, `bash`, `curl`, `tar`, và `systemd` hoặc `OpenRC`
 (`sha256sum`/`shasum`/`openssl` để verify release; **không cần python3**).
 
+`install.sh` chấp nhận **cả 2 cú pháp** trên cùng một script (và cùng binary `elise`):
+
+```bash
+# (A) Elise style — có subcommand `install`, flag dạng --key=value
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh \
+  | bash -s -- install --panel-url=https://panel.example.com --api-key=TOKEN \
+      --node-id=122 --node-type=vless --panel-type=v2board
+
+# (B) v2node style — không subcommand, --api-host, có thể dùng --key value
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh \
+  | bash -s -- --api-host=https://panel.example.com --api-key=TOKEN --node-id=122
+```
+
+Ngoài ra chấp nhận `--flag value` (cách nhau bởi dấu cách), alias snake_case
+(`--panel_url`, `--api_key`, `--node_type`, `--node_id`...), và tham số vị trí version.
+
+**`--node-type` là tuỳ chọn.** Nếu bỏ qua, Elise tự hỏi panel: thử v2node config trước,
+sau đó dò `UniProxy/config` theo thứ tự `vless → vmess → trojan → shadowsocks → hysteria →
+anytls → tuic` và giữ loại đầu tiên trả về cấu hình hợp lệ; kết quả được ghi nhớ nên các
+lần refresh sau chỉ còn 1 request kèm ETag.
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh | bash -s -- install \
   --panel-url=https://panel.example.com \

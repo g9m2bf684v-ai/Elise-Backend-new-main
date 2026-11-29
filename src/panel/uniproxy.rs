@@ -125,7 +125,8 @@ pub struct UniProxyClient {
     token: String,
     requested_mode: NodeMode,
     /// Protocol from the local configuration (`node_type`, `install.sh --node-type`).
-    node_type_hint: Option<String>,
+    /// Written at runtime when the panel is probed (v2node-style auto-detect).
+    node_type_hint: RwLock<Option<String>>,
     /// Whether the audit endpoint exists on this panel (Gvboard only).
     audit_supported: RwLock<bool>,
     resolved_mode: RwLock<Option<NodeMode>>,
@@ -155,7 +156,7 @@ impl UniProxyClient {
             base_url: base_url.trim_end_matches('/').to_string(),
             token,
             requested_mode,
-            node_type_hint: node_type_hint.map(|t| core_node_type(&t)),
+            node_type_hint: RwLock::new(node_type_hint.map(|t| core_node_type(&t))),
             audit_supported: RwLock::new(true),
             resolved_mode: RwLock::new(None),
             configs: RwLock::new(HashMap::new()),
@@ -177,8 +178,8 @@ impl UniProxyClient {
         if self.resolved_mode() == Some(NodeMode::V2Node) {
             return "v2node".to_string();
         }
-        if let Some(hint) = &self.node_type_hint {
-            return panel_node_type(hint).to_string();
+        if let Some(hint) = self.node_type_hint.read().clone() {
+            return panel_node_type(&hint).to_string();
         }
         if let Some(info) = info {
             return panel_node_type(&info.node_type).to_string();
@@ -215,6 +216,16 @@ impl UniProxyClient {
             .read()
             .get(&node_id)
             .and_then(|c| c.info.clone());
+
+        // Once the flavour has been discovered, keep using it: a panel does not
+        // switch a node id between v2node and a per-protocol row at runtime.
+        if let Some(mode) = self.resolved_mode() {
+            return match mode {
+                NodeMode::V2Node => self.fetch_v2_config(node_id, cached).await,
+                NodeMode::Classic => self.fetch_classic_config(node_id, cached).await,
+                NodeMode::Auto => self.fetch_v2_config(node_id, cached).await,
+            };
+        }
 
         match self.requested_mode {
             NodeMode::V2Node => return self.fetch_v2_config(node_id, cached).await,
@@ -287,6 +298,7 @@ impl UniProxyClient {
         if !data.get("protocol").is_some_and(|v| v.is_string()) {
             info.node_type = self
                 .node_type_hint
+                .read()
                 .clone()
                 .unwrap_or_else(|| info.node_type.clone());
         }
@@ -307,12 +319,9 @@ impl UniProxyClient {
         node_id: u32,
         cached: Option<NodeInfo>,
     ) -> Result<NodeInfo, BoxError> {
-        let Some(hint) = self.node_type_hint.clone() else {
-            return Err(
-                "the panel has no v2node row for this id and no node_type is configured; \
-                 set node_type in the config (install.sh --node-type=...)"
-                    .into(),
-            );
+        let hint = self.node_type_hint.read().clone();
+        let Some(hint) = hint else {
+            return self.detect_classic_config(node_id).await;
         };
         let node_type = panel_node_type(&hint).to_string();
         let url = self.url("config", &node_type, node_id);
@@ -359,6 +368,77 @@ impl UniProxyClient {
             },
         );
         Ok(info)
+    }
+
+    /// v2node-style auto-detection: no `node_type` was configured and the
+    /// panel has no v2node row, so probe the per-protocol `UniProxy/config`
+    /// endpoint until one answers with a usable config.
+    ///
+    /// The result is cached as the hint, so this runs at most once per process.
+    async fn detect_classic_config(&self, node_id: u32) -> Result<NodeInfo, BoxError> {
+        const CANDIDATES: [&str; 7] = [
+            "vless",
+            "vmess",
+            "trojan",
+            "shadowsocks",
+            "hysteria",
+            "anytls",
+            "tuic",
+        ];
+        let mut last = String::from("no protocol answered");
+        for candidate in CANDIDATES {
+            let url = self.url("config", candidate, node_id);
+            let resp = match self.client.get(&url).send().await {
+                Ok(resp) => resp,
+                Err(e) => {
+                    last = format!("{candidate}: {e}");
+                    continue;
+                }
+            };
+            if !resp.status().is_success() {
+                last = format!("{candidate}: HTTP {}", resp.status());
+                continue;
+            }
+            let etag = header_etag(&resp);
+            let body: Value = match resp.json().await {
+                Ok(body) => body,
+                Err(e) => {
+                    last = format!("{candidate}: invalid JSON ({e})");
+                    continue;
+                }
+            };
+            let data = body.get("data").filter(|v| v.is_object()).unwrap_or(&body);
+            if panel_failure(data).is_some() || data.get("server_port").is_none() {
+                last = format!("{candidate}: not a node config");
+                continue;
+            }
+            match parse_node_info(data, node_id, Some(candidate)) {
+                Ok(mut info) => {
+                    info.node_type = core_node_type(candidate);
+                    *self.node_type_hint.write() = Some(info.node_type.clone());
+                    *self.resolved_mode.write() = Some(NodeMode::Classic);
+                    self.configs.write().insert(
+                        node_id,
+                        ConfigCache {
+                            etag,
+                            info: Some(info.clone()),
+                        },
+                    );
+                    tracing::info!(
+                        node_id,
+                        node_type = %info.node_type,
+                        "node type auto-detected from the panel"
+                    );
+                    return Ok(info);
+                }
+                Err(e) => last = format!("{candidate}: {e}"),
+            }
+        }
+        Err(format!(
+            "cannot detect the protocol of node {node_id} on this panel ({last}); \
+             set node_type explicitly (install.sh --node-type=...)"
+        )
+        .into())
     }
 
     fn cached_info(&self, node_id: u32) -> Option<NodeInfo> {
@@ -905,6 +985,32 @@ pub(crate) fn parse_node_info(
         })
         .map(|v| v as u32);
 
+    // V2Board/V3Board/Gvboard expose Shadowsocks simple-obfs as
+    // `obfs: "http"|"tls"` plus `obfs_settings: {host, path}`. Translate it into
+    // the internal plugin contract (`plugin` + `plugin_opts` string) so the SS
+    // listener enables obfuscation instead of ignoring it.
+    let mut plugin = get_str(data, &["plugin"]);
+    let mut plugin_opts = get(data, &["plugin_opts", "pluginOpts"]).cloned();
+    if node_type == "shadowsocks" {
+        if let Some(obfs) = get_str(data, &["obfs"]) {
+            let kind = obfs.trim().to_ascii_lowercase();
+            if kind == "http" || kind == "tls" {
+                let settings = get(data, &["obfs_settings", "obfsSettings"]);
+                let host = settings.and_then(|s| get_str(s, &["host", "Host"]));
+                let path = settings.and_then(|s| get_str(s, &["path", "Path"]));
+                let mut opts = format!("obfs={kind}");
+                if let Some(host) = host.filter(|h| !h.is_empty()) {
+                    opts.push_str(&format!(";obfs-host={host}"));
+                }
+                if let Some(path) = path.filter(|p| !p.is_empty()) {
+                    opts.push_str(&format!(";obfs-path={path}"));
+                }
+                plugin = Some("simple-obfs".to_string());
+                plugin_opts = Some(Value::String(opts));
+            }
+        }
+    }
+
     let mut info = NodeInfo {
         id: node_id,
         node_type,
@@ -917,10 +1023,8 @@ pub(crate) fn parse_node_info(
         tls,
         network: get_str(data, &["network", "transport"]).map(|s| s.to_ascii_lowercase()),
         cipher,
-        plugin: get_str(data, &["plugin"]).or_else(|| get_str(data, &["obfs"])),
-        plugin_opts: get(data, &["plugin_opts", "pluginOpts"]).cloned().or_else(|| {
-            get(data, &["obfs_settings", "obfsSettings"]).cloned()
-        }),
+        plugin,
+        plugin_opts,
         up_mbps: if ignore_bandwidth { Some(0) } else { up_mbps },
         down_mbps: if ignore_bandwidth { Some(0) } else { down_mbps },
         server_key,
@@ -1327,6 +1431,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn node_type_is_detected_from_the_panel_when_not_configured() {
+        let vmess = serde_json::json!({
+            "server_port": 8443,
+            "network": "ws",
+            "networkSettings": {"path": "/ws", "headers": {"Host": "v.example.com"}},
+            "tls": 1
+        })
+        .to_string();
+        let (base, server) = serve(vec![
+            // No v2node row for this id.
+            reply("404 Not Found", ""),
+            // Probing order starts with vless.
+            reply("500 Internal Server Error", ""),
+            reply_with_etag("200 OK", "cfg-vmess", &vmess),
+            reply("304 Not Modified", ""),
+        ])
+        .await;
+        let client = UniProxyClient::with_options(base, "tok".into(), None, NodeMode::Auto);
+        let info = client.get_node_info(5).await.unwrap();
+        assert_eq!(info.node_type, "vmess");
+        assert_eq!(info.path.as_deref(), Some("/ws"));
+        assert_eq!(info.server_name.as_deref(), Some("v.example.com"));
+        assert_eq!(info.tls, Some(1));
+
+        // The detected flavour is remembered: the next refresh goes straight to
+        // the classic endpoint with the cached ETag.
+        let again = client.get_node_info(5).await.unwrap();
+        assert_eq!(again.node_type, "vmess");
+
+        let requests = server.await.unwrap();
+        assert_eq!(requests.len(), 4);
+        assert!(requests[0].request_line.contains("/api/v2/server/config"));
+        assert!(requests[1].request_line.contains("node_type=vless"));
+        assert!(requests[2].request_line.contains("node_type=vmess"));
+        assert!(requests[3].request_line.contains("node_type=vmess"));
+        assert!(requests[3].headers.contains("if-none-match"));
+    }
+
+    #[tokio::test]
     async fn alive_payload_carries_ip_and_node_suffix() {
         let config = serde_json::json!({
             "server_port": 443,
@@ -1535,14 +1678,15 @@ mod tests {
         assert_eq!(info.node_type, "shadowsocks");
         assert_eq!(info.cipher.as_deref(), Some("2022-blake3-aes-256-gcm"));
         assert_eq!(info.server_key.as_deref(), Some("SERVERKEY"));
-        assert_eq!(info.plugin.as_deref(), Some("http"));
-        assert_eq!(
-            info.plugin_opts
-                .as_ref()
-                .and_then(|v| v.get("host"))
-                .and_then(|v| v.as_str()),
-            Some("cloudfront.example.com")
-        );
+        // V3Board/Gvboard simple-obfs is normalized into the plugin contract.
+        assert_eq!(info.plugin.as_deref(), Some("simple-obfs"));
+        let opts = info
+            .plugin_opts
+            .as_ref()
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        assert!(opts.contains("obfs=http"), "{opts}");
+        assert!(opts.contains("obfs-host=cloudfront.example.com"), "{opts}");
 
         let trojan = serde_json::json!({
             "host": "trojan.example.com",

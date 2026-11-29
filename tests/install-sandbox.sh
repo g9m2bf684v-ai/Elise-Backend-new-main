@@ -31,24 +31,29 @@ s = s.replace('''    local staged_cli=""
 open(p, 'w').write(s)
 PY
 
-# rewrite install_management_cli to only use the offline fallback
-cat >>"$T" <<'TAIL'
-
-install_management_cli() {
-    mkdir -p "$(dirname "$BIN_LINK")"
-    write_fallback_cli "${BIN_LINK}.new"
-    chmod 755 "${BIN_LINK}.new"
-    mv -f "${BIN_LINK}.new" "$BIN_LINK"
-    ok "Management CLI installed (offline fallback)"
-}
-main "$@"
-TAIL
+# Replace install_management_cli with the offline fallback *before* the entry
+# guard, and keep the guard itself so both `bash install.sh` and
+# `cat install.sh | bash -s --` behave exactly like the shipped script.
 python3 - "$T" <<'PY'
 import sys
 p = sys.argv[1]
 s = open(p).read()
-# drop the original invocation at the bottom, keep only our appended one
-s = s.replace('if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi', '')
+guard = (
+    'if [[ -z "${BASH_SOURCE[0]:-}" || "${BASH_SOURCE[0]}" == "$0" ]]; then\n'
+    '    main "$@"\n'
+    'fi'
+)
+override = (
+    'install_management_cli() {\n'
+    '    mkdir -p "$(dirname "$BIN_LINK")"\n'
+    '    write_fallback_cli "${BIN_LINK}.new"\n'
+    '    chmod 755 "${BIN_LINK}.new"\n'
+    '    mv -f "${BIN_LINK}.new" "$BIN_LINK"\n'
+    '    ok "Management CLI installed (offline fallback)"\n'
+    '}'
+)
+assert guard in s, 'entry guard not found in install.sh'
+s = s.replace(guard, override + '\n\n' + guard)
 open(p, 'w').write(s)
 PY
 chmod +x "$T"
@@ -186,6 +191,25 @@ EOS
 check "tag parser: latest release" test "$(bash "$ROOT/tagcall.sh" "$ROOT/tagfn.sh" "$ROOT/rel-latest.json" any)" = "2.0.0"
 check "tag parser: beta picks prerelease" test "$(bash "$ROOT/tagcall.sh" "$ROOT/tagfn.sh" "$ROOT/rel-list.json" prerelease)" = "2.1.0-beta.1"
 check "tag parser: skips draft releases" test "$(bash "$ROOT/tagcall.sh" "$ROOT/tagfn.sh" "$ROOT/rel-list.json" any)" = "2.1.0-beta.1"
+
+# 7d. piped execution (`curl ... | bash -s -- ...`) — the documented path
+cat "$T" | bash -s -- install --panel-url=https://panel.example.com --api-key=k \
+    --node-id=302 --node-type=vless --cert-mode=none --no-start >/dev/null 2>&1
+check "piped install (stdin) works" test -x "$ROOT/usr/local/elise/elise"
+check "piped install records the node" grep -q '^\[node_302\]$' "$ROOT/etc/elise/elise.conf"
+
+# 7e. v2node-style invocation: --api-host alias, no subcommand, space separated
+bash "$T" --api-host=https://panel.example.com --api-key=k \
+    --node-id=303 --node-type=vless --cert-mode=none --no-start >/dev/null 2>&1
+check "v2node style (--api-host, no subcommand)" grep -q '^\[node_303\]$' "$ROOT/etc/elise/elise.conf"
+check "v2node style keeps panel url" grep -q '^panel_url=https://panel.example.com$' "$ROOT/etc/elise/elise.conf"
+
+# 7f. space separated values + underscore flag names
+bash "$T" install --panel_url https://panel.example.com --api_key k2 \
+    --node_id 304 --node_type trojan --cert_mode none --no-start >/dev/null 2>&1
+check "space separated values work" grep -q '^\[node_304\]$' "$ROOT/etc/elise/elise.conf"
+check "underscore flags accepted" grep -q '^panel_key=k2$' "$ROOT/etc/elise/elise.conf"
+check "space separated node type" grep -A 3 '^\[node_304\]$' "$ROOT/etc/elise/elise.conf" | grep -q '^node_type=trojan$'
 
 # 8. uninstall keeps the config, purge removes it
 bash "$T" uninstall >/dev/null 2>&1

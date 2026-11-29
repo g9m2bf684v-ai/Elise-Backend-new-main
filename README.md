@@ -56,6 +56,17 @@ curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-mai
 - `--cert-mode`：`none`（VLESS-REALITY / relay）、`file`（`--cert-file` / `--key-file`）、
   `http`（ACME HTTP-01）、`dns`（acme.sh DNS-01 + `--dns-provider` / `--dns-env`）。
 
+**v2node 兼容写法**（无子命令、`--api-host` 别名；与上面的写法共用同一脚本和同一 binary）:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/g9m2bf684v-ai/Elise-Backend-new-main/main/install.sh \
+  | bash -s -- --api-host=https://panel.example.com --api-key=YOUR_TOKEN --node-id=122
+```
+
+`--node-type` 可省略：核心会先请求 v2node config，失败后按
+`vless → vmess → trojan → shadowsocks → hysteria → anytls → tuic` 顺序探测
+`UniProxy/config` 并记住结果。也支持 `--flag value` 与 `--panel_url` 等下划线别名。
+
 **其他用法**
 
 ```bash
