@@ -42,6 +42,24 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Grandova/Elise-Backend/main/
 bash <(curl -fsSL https://raw.githubusercontent.com/Grandova/Elise-Backend/main/scripts/install.sh) --beta
 ```
 
+### 1.1.1 无需交互的一行安装 (v2.0)
+
+安装器支持完整 CLI 参数，可直接生成配置、安装 systemd 服务并启动；支持 V2Board / **V3Board** /
+**Gvboard**（含 native machine API）、VLESS-REALITY、Hysteria2/UDP、AnyTLS、Trojan、Shadowsocks 2022。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dz100001/elisenew/main/install.sh | bash -s -- install \
+  --panel-url=https://panel.example.com \
+  --api-key=YOUR_TOKEN \
+  --node-id=224 \
+  --node-type=vless \
+  --panel-type=v2board \
+  --cert-mode=none
+```
+
+多节点、证书模式、Gvboard enroll 与面板 API 兼容矩阵见 **[INSTALL.md](INSTALL.md)**，快速管理命令：
+`elise start|stop|restart|status|log|config|update|uninstall`。
+
 脚本下载 GitHub Release 并核对 SHA-256。原生程序安装到 `/usr/local/elise/elise`，配置在 `/etc/elise/elise.conf`。systemd/OpenRC 使用各自服务文件。`/usr/local/bin/elise` 优先安装管理脚本，获取不到时可能链接原生二进制；只有前者提供交互菜单。本地源码与线上 Release 可能不同。
 
 ---

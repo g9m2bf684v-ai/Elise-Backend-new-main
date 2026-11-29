@@ -1,0 +1,97 @@
+# Changelog
+
+## 2.0.0 — panel API sync, Gvboard native, one-line installer
+
+This release re-synchronises the node backend with the panel sources
+(`v3board.subweb.27.11.2026` and `gvboard.update.test05`) and adds a fully
+non-interactive installer.
+
+### Panel API (V2Board / V3Board / Gvboard)
+
+* New shared client `src/panel/uniproxy.rs` implements the node contract exactly
+  as the panels do:
+  * `GET /api/v2/server/config` (v2node) — **ETag compared without quotes**;
+    a V3Board soft failure (`200 {"status":"fail"}`) is treated as an error and
+    triggers the classic fallback instead of being parsed as a config.
+  * `GET /api/v1/server/UniProxy/{config,user}` — ETag sent back verbatim
+    (contains-match), 304 reuses the cached parse (no ETag on those 304s).
+  * `POST /api/v1/server/UniProxy/{push,alive}` — POST + JSON object + query
+    parameters, which is the only combination Webman/Adapterman accepts.
+  * `GET /api/v1/server/UniProxy/alivelist` — `{"alive":{"<uid>":count}}`.
+  * `GET|POST /api/v1/server/UniProxy/audit` — Gvboard only, ETag cached,
+    polling disabled automatically when the endpoint is absent (V3Board).
+* `node_mode` (`auto` | `classic` | `v2node`) and a local `node_type` override:
+  `--node-type` is now authoritative for classic per-protocol nodes, whose config
+  endpoint does not echo the protocol.
+* Gvboard native machine API (`src/panel/gvboard.rs`):
+  `POST /api/v2/server/machine/enroll`, `GET /api/v2/server/machine/config`
+  (Bearer `gvm_…`, quoted `sha256[:8]` ETag), per-node `audit_enable`,
+  `pull_interval` and the advertised update channel.
+* Per-protocol parsing completed for VLESS (REALITY `public_key`/`private_key`/
+  `short_id`/`dest`, Vision flow, WS/gRPC/XHTTP/HTTPUpgrade/TCP-HTTP),
+  Hysteria 2 (`up_mbps`/`down_mbps`, `ignore_client_bandwidth`, `obfs` +
+  `obfs-password`/`obfs_password`, port hopping), AnyTLS (`padding_scheme`),
+  Trojan, Shadowsocks (2022 `server_key`, simple-obfs `obfs`/`obfs_settings`),
+  TUIC and ShadowsocksR.
+* `base_config.push_interval` / `pull_interval` from the panel are honoured
+  (local `submit_interval` still wins).
+
+### Device limit / audit
+
+* `alive` now reports real client IPs as `ip_<nodeType><nodeID>`, keyed by the
+  subscription id, which is what V3Board/Gvboard use to compute `alive_ip` for
+  `device_limit`.
+* `alivelist` is consumed on each user sync and fed into the device limiter.
+* Panel audit rules are compiled with the same matcher as `blockList`,
+  enforced in the outbound dialer (`block`/`ban`) and reported as
+  `{"records":[…]}` batches (max 5000, retried from a buffer).
+
+### Hysteria 2 port hopping
+
+`ports` / `server_ports` (ranges or lists) are parsed and every port in the
+range is bound with the node's TLS/obfs profile (capped at 64 extra ports).
+
+### Installer (`install.sh`)
+
+* Non-interactive flags: `--panel-url`, `--api-key`, `--node-id`, `--node-type`,
+  `--panel-type`, `--cert-mode`, `--cert-file`, `--key-file`, `--cert-domain`,
+  `--dns-provider`, `--dns-env`, `--machine-code`, `--node-mode`, `--listen`,
+  `--check-interval`, `--submit-interval`, `--set`, `--version`, `--beta`,
+  `--local-binary`, `--download-url`, `--force`, `--no-start`, `--purge`.
+* Architecture detection (`amd64`/`arm64`), SHA-256 verification, systemd
+  (`elise.service`, `elise@.service`) or OpenRC, enable + start in one run.
+* `add` appends a node without touching the running configuration.
+* Certificate modes: `none`, `file` (with `--self-signed` bootstrap), `http`
+  (built-in ACME HTTP-01), `dns` (acme.sh DNS-01 with any provider).
+* Quick management commands: `elise start|stop|restart|status|log|config|update|uninstall`
+  (with an offline fallback CLI).
+* `tests/install-sandbox.sh` exercises install/add/cert/auth/uninstall without
+  root or a real init system (25 assertions).
+
+### CI
+
+* `.github/workflows/release.yml` for `dz100001/elisenew`: lint + installer
+  sandbox + tests, `cross build` for `x86_64-unknown-linux-musl` and
+  `aarch64-unknown-linux-musl`, packaging with `scripts/package-release.sh`,
+  `.sha256` + `SHA256SUMS`, and a GitHub release containing both tarballs and
+  `install.sh`.
+
+### Build verification
+
+* `cargo test --lib` → 271 passed, 0 failed.
+* `bash tests/install-sandbox.sh` → 27 assertions, 0 failed.
+* Release binaries produced for both Linux targets and embedded in `dist/`:
+  * `elise-linux-amd64` — `ELF 64-bit LSB pie executable, x86-64, static-pie, stripped` (18.5 MB)
+  * `elise-linux-arm64` — `ELF 64-bit LSB executable, ARM aarch64, statically linked, stripped` (15.1 MB)
+* Static musl builds were cross-compiled from macOS with `clang --target=<arch>-linux-musl`,
+  musl headers and `rust-lld` (no Docker/zig required); CI uses `cross` with the same targets.
+
+### Docs
+
+* `INSTALL.md` — flags, per-node-type samples, multi-node, API/ETag tables,
+  troubleshooting.
+* `samples/` — ready-to-run scripts for VLESS-REALITY, Hysteria2/Trojan with a
+  certificate, adding a second node, Gvboard native enroll and ACME.
+* `docs/v3board-contract.md`, `docs/gvboard-contract.md` — the audited panel
+  contracts (endpoint matrix, ETag rules, per-protocol fields, alive/audit
+  semantics, gotchas) that the client implementation follows.
