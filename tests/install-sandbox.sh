@@ -211,6 +211,12 @@ check "space separated values work" grep -q '^\[node_304\]$' "$ROOT/etc/elise/el
 check "underscore flags accepted" grep -q '^panel_key=k2$' "$ROOT/etc/elise/elise.conf"
 check "space separated node type" grep -A 3 '^\[node_304\]$' "$ROOT/etc/elise/elise.conf" | grep -q '^node_type=trojan$'
 
+# 7g. --panel-insecure writes panel_insecure=true
+bash "$T" install --panel-url=https://panel.example.com --api-key=k \
+    --node-id=305 --node-type=vless --cert-mode=none --panel-insecure --no-start >/dev/null 2>&1
+check "panel-insecure flag stored" grep -q '^panel_insecure=true$' "$ROOT/etc/elise/elise.conf"
+check "panel-insecure keeps the node" grep -q '^\[node_305\]$' "$ROOT/etc/elise/elise.conf"
+
 # 8. uninstall keeps the config, purge removes it
 bash "$T" uninstall >/dev/null 2>&1
 check "uninstall keeps /etc/elise" test -f "$ROOT/etc/elise/elise.conf"

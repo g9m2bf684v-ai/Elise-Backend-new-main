@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.0.3 — panel TLS diagnostics and native CA roots
+
+Reported on a VPS: `curl` reached the panel fine while the node logged
+`v2node API: error sending request for url (...)` and then wrongly fell back to
+probing seven protocols ("cannot detect the protocol ... tuic: HTTP 500").
+
+* Panel HTTP client now uses the **system certificate store**
+  (`reqwest/rustls-tls-native-roots`) instead of the bundled webpki roots, so it
+  trusts exactly what `curl` trusts (new Cloudflare/DigiCert chains included).
+* New `panel_insecure` config key and `install.sh --panel-insecure` flag to skip
+  certificate verification for the panel connection as a last resort.
+* Transport failures are now reported with the full cause chain and classifier
+  flags (`kind=connect,timeout | cause: ...`), and they **no longer trigger the
+  classic-protocol probing**: the message tells you to check DNS/IPv6, firewall
+  and the TLS chain instead of the misleading "cannot detect the protocol".
+* Tests: transport-reset path (single request, actionable message), native-root
+  build, `panel_insecure` parsing, installer flag (37 sandbox assertions).
+
 ## 2.0.2 — dual installer syntax, panel auto-detect, SS obfs
 
 * `install.sh` accepts **both** documented invocation styles on one script and

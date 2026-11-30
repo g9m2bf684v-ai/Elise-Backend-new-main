@@ -39,6 +39,78 @@ use std::time::Duration;
 
 pub(crate) type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
+/// A failure that happened before/while talking to the panel (DNS, TCP, TLS,
+/// proxy resets). Such failures must not trigger the classic-protocol probing:
+/// the panel flavour is unknown only when it answers, not when it is unreachable.
+#[derive(Debug)]
+pub(crate) struct PanelTransportError {
+    pub context: String,
+}
+
+impl std::fmt::Display for PanelTransportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.context)
+    }
+}
+
+impl std::error::Error for PanelTransportError {}
+
+/// Format a reqwest failure with its whole source chain plus the classifier
+/// flags, so the real cause (DNS / connect / TLS / body) is visible in the log
+/// instead of a bare "error sending request".
+pub(crate) fn describe_http_error(context: &str, err: &reqwest::Error) -> String {
+    let mut kind = Vec::new();
+    if err.is_timeout() {
+        kind.push("timeout");
+    }
+    if err.is_connect() {
+        kind.push("connect");
+    }
+    if err.is_request() {
+        kind.push("request");
+    }
+    if err.is_body() {
+        kind.push("body");
+    }
+    if err.is_decode() {
+        kind.push("decode");
+    }
+    if err.is_redirect() {
+        kind.push("redirect");
+    }
+    if kind.is_empty() {
+        kind.push("unknown");
+    }
+    let mut causes = Vec::new();
+    let mut source = std::error::Error::source(err);
+    while let Some(cause) = source {
+        causes.push(cause.to_string());
+        source = cause.source();
+    }
+    let chain = if causes.is_empty() {
+        String::new()
+    } else {
+        format!(" | cause: {}", causes.join(" -> "))
+    };
+    format!("{context}: {err} (kind={}{chain})", kind.join(","))
+}
+
+/// Build the transport error returned to the node runner.
+pub(crate) fn transport_error(context: &str, err: &reqwest::Error) -> BoxError {
+    Box::new(PanelTransportError {
+        context: describe_http_error(context, err),
+    })
+}
+
+/// True when `err` is (or wraps) a panel transport failure.
+pub(crate) fn is_transport_error(err: &BoxError) -> bool {
+    if err.downcast_ref::<PanelTransportError>().is_some() {
+        return true;
+    }
+    // reqwest errors are always transport-level for our calls.
+    err.is::<reqwest::Error>()
+}
+
 /// Which node API flavour the panel exposes for this node.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NodeMode {
@@ -146,11 +218,26 @@ impl UniProxyClient {
         node_type_hint: Option<String>,
         requested_mode: NodeMode,
     ) -> Self {
-        let client = Client::builder()
+        Self::with_options_secure(base_url, token, node_type_hint, requested_mode, false)
+    }
+
+    /// `insecure` disables certificate verification for the panel connection
+    /// (`panel_insecure` in the config / `install.sh --panel-insecure`).
+    pub fn with_options_secure(
+        base_url: String,
+        token: String,
+        node_type_hint: Option<String>,
+        requested_mode: NodeMode,
+        insecure: bool,
+    ) -> Self {
+        let mut builder = Client::builder()
             .timeout(Duration::from_secs(20))
-            .user_agent(concat!("Elise/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .unwrap_or_default();
+            .connect_timeout(Duration::from_secs(10))
+            .user_agent(concat!("Elise/", env!("CARGO_PKG_VERSION")));
+        if insecure {
+            builder = builder.danger_accept_invalid_certs(true);
+        }
+        let client = builder.build().unwrap_or_default();
         Self {
             client,
             base_url: base_url.trim_end_matches('/').to_string(),
@@ -238,6 +325,16 @@ impl UniProxyClient {
         match self.fetch_v2_config(node_id, cached.clone()).await {
             Ok(info) => Ok(info),
             Err(v2_err) => {
+                if is_transport_error(&v2_err) {
+                    // Connectivity problem, not a panel-flavour mismatch: the
+                    // classic probing cannot succeed either.
+                    return Err(format!(
+                        "cannot reach the panel for node {node_id}: {v2_err}. \
+                         Check DNS/IPv6, firewall and the panel TLS chain \
+                         (panel_insecure=true / --panel-insecure skips verification)."
+                    )
+                    .into());
+                }
                 tracing::debug!(
                     node_id,
                     error = %v2_err,
@@ -272,7 +369,10 @@ impl UniProxyClient {
             // v2 config compares If-None-Match with the *unquoted* hash.
             req = req.header(IF_NONE_MATCH, unquote_etag(etag));
         }
-        let resp = req.send().await?;
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| transport_error("v2 node config request failed", &e))?;
 
         if resp.status() == StatusCode::NOT_MODIFIED {
             let Some(info) = cached else {
@@ -335,7 +435,10 @@ impl UniProxyClient {
             // UniProxy endpoints use a contains-match: send the tag as received.
             req = req.header(IF_NONE_MATCH, etag.clone());
         }
-        let resp = req.send().await?;
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| transport_error("UniProxy config request failed", &e))?;
         if resp.status() == StatusCode::NOT_MODIFIED {
             let Some(info) = cached else {
                 return Err("panel returned 304 for the node config before any cached copy existed"
@@ -390,10 +493,9 @@ impl UniProxyClient {
             let url = self.url("config", candidate, node_id);
             let resp = match self.client.get(&url).send().await {
                 Ok(resp) => resp,
-                Err(e) => {
-                    last = format!("{candidate}: {e}");
-                    continue;
-                }
+                // The panel is unreachable: probing the other protocols would
+                // only produce seven identical failures.
+                Err(e) => return Err(transport_error("UniProxy config probe failed", &e)),
             };
             if !resp.status().is_success() {
                 last = format!("{candidate}: HTTP {}", resp.status());
@@ -472,7 +574,10 @@ impl UniProxyClient {
         if let Some(etag) = cache.etag.as_ref() {
             req = req.header(IF_NONE_MATCH, etag.clone());
         }
-        let resp = req.send().await?;
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| transport_error("UniProxy user request failed", &e))?;
 
         if resp.status() == StatusCode::NOT_MODIFIED {
             if cache.etag.is_none() {
@@ -533,7 +638,8 @@ impl UniProxyClient {
             .post(&url)
             .json(&Value::Object(payload))
             .send()
-            .await?;
+            .await
+            .map_err(|e| transport_error("UniProxy push request failed", &e))?;
         if !resp.status().is_success() {
             return Err(format!("UniProxy push returned HTTP {}", resp.status()).into());
         }
@@ -581,7 +687,8 @@ impl UniProxyClient {
             .post(&url)
             .json(&Value::Object(payload))
             .send()
-            .await?;
+            .await
+            .map_err(|e| transport_error("UniProxy alive request failed", &e))?;
         if !resp.status().is_success() {
             return Err(format!("UniProxy alive returned HTTP {}", resp.status()).into());
         }
@@ -591,7 +698,12 @@ impl UniProxyClient {
     pub async fn get_user_alivelist(&self, node_id: u32) -> Result<HashMap<u32, u32>, BoxError> {
         let node_type = self.request_node_type(self.cached_info(node_id).as_ref());
         let url = self.url("alivelist", &node_type, node_id);
-        let resp = self.client.get(&url).send().await?;
+        let resp = self
+            .client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| transport_error("UniProxy alivelist request failed", &e))?;
         if !resp.status().is_success() {
             tracing::debug!(node_id, status = %resp.status(), "alivelist unavailable");
             return Ok(HashMap::new());
@@ -617,7 +729,10 @@ impl UniProxyClient {
         if let Some(etag) = &cached_etag {
             req = req.header(IF_NONE_MATCH, etag.clone());
         }
-        let resp = req.send().await?;
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| transport_error("UniProxy audit request failed", &e))?;
 
         if resp.status() == StatusCode::NOT_MODIFIED {
             return Ok(self.audits.read().get(&node_id).map(|a| a.rules.clone()));
@@ -676,7 +791,13 @@ impl UniProxyClient {
                     "time": r.time,
                 })).collect::<Vec<_>>()
             });
-            let resp = self.client.post(&url).json(&payload).send().await?;
+            let resp = self
+                .client
+                .post(&url)
+                .json(&payload)
+                .send()
+                .await
+                .map_err(|e| transport_error("UniProxy audit report request failed", &e))?;
             if resp.status() == StatusCode::NOT_FOUND {
                 *self.audit_supported.write() = false;
                 return Ok(());
@@ -1428,6 +1549,41 @@ mod tests {
             .contains("/api/v1/server/UniProxy/config?node_type=vless&node_id=12"));
         // The first request against the classic endpoint has no cached ETag.
         assert!(!requests[1].headers.contains("if-none-match"));
+    }
+
+    #[tokio::test]
+    async fn transport_failures_do_not_trigger_protocol_probing() {
+        // A panel that accepts the TCP connection and closes it immediately
+        // models a Cloudflare/WAF reset or a broken TLS endpoint.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            // Accept whatever arrives for at most 1s, dropping every socket.
+            // The client must give up after the first reset instead of probing.
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+                loop {
+                    match listener.accept().await {
+                        Ok((socket, _)) => drop(socket),
+                        Err(_) => break,
+                    }
+                }
+            })
+            .await;
+        });
+        let client = UniProxyClient::with_options(
+            format!("http://{addr}"),
+            "tok".into(),
+            Some("vless".into()),
+            NodeMode::Auto,
+        );
+        let err = client.get_node_info(1).await.unwrap_err().to_string();
+        assert!(
+            err.contains("cannot reach the panel") || err.contains("request failed"),
+            "{err}"
+        );
+        // The message must be actionable, not the "cannot detect protocol" one.
+        assert!(!err.contains("cannot detect the protocol of node"), "{err}");
+        server.await.unwrap();
     }
 
     #[tokio::test]

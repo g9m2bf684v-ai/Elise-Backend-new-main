@@ -32,8 +32,21 @@ impl V2BoardClient {
         node_type: Option<String>,
         node_mode: NodeMode,
     ) -> Self {
+        Self::with_options_secure(base_url, token, node_type, node_mode, false)
+    }
+
+    /// `insecure` skips certificate verification for the panel connection.
+    pub fn with_options_secure(
+        base_url: String,
+        token: String,
+        node_type: Option<String>,
+        node_mode: NodeMode,
+        insecure: bool,
+    ) -> Self {
         Self {
-            inner: UniProxyClient::with_options(base_url, token, node_type, node_mode),
+            inner: UniProxyClient::with_options_secure(
+                base_url, token, node_type, node_mode, insecure,
+            ),
         }
     }
 

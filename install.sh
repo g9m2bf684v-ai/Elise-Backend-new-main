@@ -70,6 +70,7 @@ DOWNLOAD_URL=""
 BETA=0
 MACHINE_CODE=""
 NODE_MODE=""
+PANEL_INSECURE=0
 CHECK_INTERVAL=""
 SUBMIT_INTERVAL=""
 DNS_ENVS=()
@@ -158,6 +159,8 @@ Panel / node options:
   --submit-interval=SEC  Traffic push interval (default: 60)
   --set KEY=VALUE        Write an extra key into the config (repeatable)
   --node-mode=MODE       auto | classic | v2node (default: auto)
+  --panel-insecure       Skip TLS verification for the panel connection
+                         (panel behind a proxy with an incomplete chain)
   --machine-code=CODE    Gvboard native enroll code (one-time, 30 min);
                          --api-key is then filled with the gvm_ token
 
@@ -424,7 +427,7 @@ parse_args() {
                     name="${name#-}"
                     name="${name//_/-}"
                     case "$name" in
-                        force|no-start|purge|self-signed|allow-missing-cert|beta|yes)
+                        force|no-start|purge|self-signed|allow-missing-cert|beta|yes|panel-insecure)
                             value="1"
                             shift
                             ;;
@@ -493,6 +496,7 @@ parse_args() {
             self-signed)                   SELF_SIGNED=1 ;;
             allow-missing-cert)            ALLOW_MISSING_CERT=1 ;;
             beta)                          BETA=1 ;;
+            panel-insecure)                PANEL_INSECURE=1 ;;
             *) die "Unknown option: $key (see --help)" ;;
         esac
     done
@@ -1150,6 +1154,7 @@ EOF
     conf_upsert "$MAIN_CONF" "panel_url" "$PANEL_URL"
     conf_upsert "$MAIN_CONF" "panel_key" "$API_KEY"
     if [[ -n "$NODE_MODE" ]]; then conf_upsert "$MAIN_CONF" "node_mode" "$NODE_MODE"; fi
+    if (( PANEL_INSECURE )); then conf_upsert "$MAIN_CONF" "panel_insecure" "true"; fi
     if [[ -n "$CHECK_INTERVAL" ]]; then
         conf_upsert "$MAIN_CONF" "check_interval" "$CHECK_INTERVAL"
     fi

@@ -220,7 +220,7 @@ impl PanelClient for XiaoV2BoardClient {
 }
 
 pub fn create_panel_client(panel_type: &str, url: &str, key: &str) -> Arc<dyn PanelClient> {
-    create_panel_client_with(panel_type, url, key, None, "auto")
+    create_panel_client_with(panel_type, url, key, None, "auto", false)
 }
 
 /// Like [`create_panel_client`] but takes the locally configured `node_type`
@@ -234,18 +234,22 @@ pub fn create_panel_client_with(
     key: &str,
     node_type: Option<&str>,
     node_mode: &str,
+    panel_insecure: bool,
 ) -> Arc<dyn PanelClient> {
     let mode = NodeMode::parse(node_mode);
     match panel_type.to_lowercase().as_str() {
-        "v2board" => Arc::new(V2BoardClient::with_options(
+        "v2board" => Arc::new(V2BoardClient::with_options_secure(
             url.to_string(),
             key.to_string(),
             node_type.map(str::to_owned),
             mode,
+            panel_insecure,
         )),
-        "gvboard" | "youyiboard" => {
-            Arc::new(GvboardClient::new(url.to_string(), key.to_string()))
-        }
+        "gvboard" | "youyiboard" => Arc::new(GvboardClient::with_insecure(
+            url.to_string(),
+            key.to_string(),
+            panel_insecure,
+        )),
         "xiaov2board" | "xiaov2b" => {
             Arc::new(XiaoV2BoardClient::new(url.to_string(), key.to_string()))
         }

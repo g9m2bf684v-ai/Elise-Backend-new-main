@@ -39,6 +39,7 @@ impl MasterServer {
             &self.global_config.api_key,
             self.global_config.node_type.as_deref(),
             &self.global_config.node_mode,
+            self.global_config.panel_insecure,
         );
 
         let dns_manager = Arc::new(RuleBasedDNSManager::new(

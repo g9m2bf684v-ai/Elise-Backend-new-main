@@ -103,8 +103,13 @@ pub struct GvboardClient {
 
 impl GvboardClient {
     pub fn new(base_url: String, token: String) -> Self {
+        Self::with_insecure(base_url, token, false)
+    }
+
+    /// `insecure` skips certificate verification for the panel connection.
+    pub fn with_insecure(base_url: String, token: String, insecure: bool) -> Self {
         let machine = token.trim().starts_with("gvm_");
-        let inner = UniProxyClient::with_options(
+        let inner = UniProxyClient::with_options_secure(
             base_url.clone(),
             token.clone(),
             None,
@@ -114,6 +119,7 @@ impl GvboardClient {
             } else {
                 NodeMode::Auto
             },
+            insecure,
         );
         Self {
             inner,

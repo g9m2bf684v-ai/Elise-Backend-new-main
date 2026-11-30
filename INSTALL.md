@@ -155,6 +155,7 @@ Sau đó Elise dùng `GET /api/v2/server/machine/config` (Bearer) để lấy da
 | `--check-interval`, `--submit-interval` | Chu kỳ pull/push (giây) |
 | `--set KEY=VALUE` | Ghi thêm key bất kỳ vào section của node |
 | `--version`, `--beta` | Ghim release / dùng pre-release |
+| `--panel-insecure` | Bỏ kiểm tra chứng chỉ TLS khi nói chuyện với panel (fallback khi chain lỗi) |
 | `--repo=OWNER/NAME` | Đổi repo tải release (mặc định `g9m2bf684v-ai/Elise-Backend-new-main`); cũng đọc `ELISE_REPO` hoặc `origin` của checkout |
 | `--machine-code=CODE` | Gvboard native enroll (code 1 lần, 30 phút) → tự lưu token `gvm_...` |
 | `--local-binary`, `--download-url` | Cài offline / từ URL riêng |
@@ -303,6 +304,7 @@ panel audit rules updated rules=6
 | `HTTP 404` + HTML (Gvboard) | Sai `token`, IP không nằm trong `node.ip_whitelist`, node không tồn tại, hoặc token `server_token` chưa set trong panel |
 | `HTTP 500 {"message":"token is error"}` (V3Board) | `--api-key` không khớp `server_token` |
 | `v2 node config rejected: server is not exist` | Node là kiểu **classic** → thêm `--node-type=vless` (hoặc `--node-mode=classic`) |
+| `cannot reach the panel for node ...: ... (kind=connect ...)` | Lỗi mạng/TLS phía node: kiểm tra DNS/IPv6 (`curl -4` vs `curl -6`), firewall, và chain TLS. Thử `panel_insecure=true` hoặc `--panel-insecure` |
 | Không thấy traffic | Bắt buộc `POST` + `Content-Type: application/json` + query `token`; V3Board/Adapterman bỏ body nếu dùng PUT |
 | `device_limit` không chặn | Kiểm tra log `alive`; panel chỉ đếm, node phải tự chặn (`user_conn_limit`/`device_limit`) |
 | Audit không hoạt động | Panel phải là Gvboard + rule `enabled=1` + `panel_audit_enable=true` |

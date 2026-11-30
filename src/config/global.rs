@@ -14,6 +14,9 @@ pub struct GlobalConfig {
     pub node_mode: String,
     /// Pull audit rules from the panel and report hits (`panel_audit_enable`).
     pub panel_audit_enable: bool,
+    /// Skip TLS verification for the panel connection (`panel_insecure`).
+    /// Useful when the panel sits behind a proxy with an incomplete chain.
+    pub panel_insecure: bool,
     pub node_sync_interval: u64,
     pub node_report_interval: u64,
     pub auto_tls: bool,
@@ -137,6 +140,7 @@ impl Default for GlobalConfig {
             node_type: None,
             node_mode: "auto".to_string(),
             panel_audit_enable: true,
+            panel_insecure: false,
             node_sync_interval: 60,
             node_report_interval: 60,
             auto_tls: true,
@@ -385,6 +389,9 @@ impl GlobalConfig {
                     "v2node" | "v2" | "singbox" | "sing-box" => "v2node".to_string(),
                     _ => "auto".to_string(),
                 };
+            }
+            "panel_insecure" | "insecure" | "skip_tls_verify" | "tls_insecure" => {
+                self.panel_insecure = val.eq_ignore_ascii_case("true") || val == "1"
             }
             "panel_audit_enable" | "panel_audit" | "remote_audit" => {
                 self.panel_audit_enable = val.eq_ignore_ascii_case("true") || val == "1"
@@ -939,6 +946,10 @@ mod panel_type_tests {
         assert!(cfg.node_type.is_none());
         cfg.apply_kv("node_mode", "classic");
         assert_eq!(cfg.node_mode, "classic");
+        cfg.apply_kv("panel_insecure", "true");
+        assert!(cfg.panel_insecure);
+        cfg.apply_kv("insecure", "0");
+        assert!(!cfg.panel_insecure);
     }
 
     #[test]
